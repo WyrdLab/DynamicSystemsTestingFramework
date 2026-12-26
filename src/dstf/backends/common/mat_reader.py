@@ -5,26 +5,29 @@ reading. This avoids loading the entire data_2 matrix (which can be hundreds
 of MB for large models) when only a few variables are needed.
 
 **How many time points a file holds comes from its SIZE, never from the
-count in its header.** The trajectory matrix ``data_2`` is the file's last
-matrix and both tools write its header BEFORE its rows: Dymola's count
-starts at 1 and lags the rows by tens to hundreds of them while a run is in
-progress, OpenModelica's stays 0 until the run ends. Neither is completed
-when a run is killed. So the reader takes the whole time points the file
+count in its header.** While a run writes, the trajectory matrix ``data_2``
+is the file's last matrix, and both tools write its header BEFORE its rows:
+Dymola's count starts at 1 and lags the rows by tens to hundreds of them
+while a run is in progress, OpenModelica's stays 0 until the run ends.
+Neither is completed when a run is killed. So the reader takes the whole time points the file
 holds — a file cut mid-point yields the points before the cut — and a
 crashed or timed-out run's rows are readable to where they stop.
 
 Readable is not finished. A VERDICT (:func:`read_mat_time_extents`,
 :func:`mat_reaches_time`) and a scored read (:func:`mat_shortfall`) still
 ask for a finished file, and what says a file is finished is the header's
-own count: it equals the points present and nothing follows them. A partial
-result is shown, never scored and never rescued as a pass.
+own count: it equals the points present and nothing follows them but, from
+OpenModelica 1.28, whole matrices. A partial result is shown, never scored
+and never rescued as a pass.
 
-The anchor for "``data_2`` is last": every result both tools were seen to
-write (Dymola 2026x, omc 1.27) ends with it, with no byte after its last
-point. A writer that appended a matrix after ``data_2`` would make this
-reader count that matrix's bytes as time points; such a file is then not
-"finished" by the rule above (its header counts fewer), so it would fail
-loudly rather than score.
+The anchor for "``data_2`` is last": results of Dymola 2026x and omc 1.27 end
+with it, with no byte after its last point. omc 1.28 appends one more matrix,
+``enumerations`` (the names of the model's enumeration values), when the run
+ends and the model has any. :func:`_whole_matrices` recognises that: after as
+many points as the header counts, the rest of the file must be whole matrices
+to its last byte. Anything else behind ``data_2`` is counted as time points;
+such a file is then not "finished" by the rule above, so it fails loudly rather
+than scores.
 """
 
 import logging
@@ -69,7 +72,8 @@ class _Scan(NamedTuple):
     @property
     def finished(self) -> bool:
         """Did its writer finish this file: a trajectory of at least one
-        time point, as many as its header counts, and nothing after."""
+        time point, as many as its header counts, and nothing after but
+        whole matrices."""
         block = self.blocks.get(_TRAJECTORY)
         return (
             block is not None
@@ -77,6 +81,28 @@ class _Scan(NamedTuple):
             and block[3] == self.declared
             and self.trailing == 0
         )
+
+
+def _whole_matrices(f, pos: int, size: int) -> bool:
+    """Is what stands from ``pos`` to the file's end one or more whole
+    matrices, each named like an identifier, and nothing else?"""
+    if pos >= size:
+        return False
+    while pos < size:
+        f.seek(pos)
+        hdr = f.read(20)
+        if len(hdr) < 20:
+            return False
+        mopt, mrows, ncols, imagf, namlen = struct.unpack("<5i", hdr)
+        if not (0 <= mopt < 100 and imagf in (0, 1) and 1 < namlen <= 64):
+            return False
+        if mrows < 0 or ncols < 0 or (mopt // 10) not in _MAT4_DTYPES:
+            return False
+        name = f.read(namlen)
+        if name[-1:] != b"\x00" or not name[:-1].decode("latin1").isidentifier():
+            return False
+        pos += 20 + namlen + mrows * ncols * _MAT4_DTYPES[mopt // 10].itemsize
+    return pos == size
 
 
 def _scan_mat4_headers(f) -> _Scan:
@@ -117,6 +143,10 @@ def _scan_mat4_headers(f) -> _Scan:
             col_bytes = mrows * dtype.itemsize
             payload = max(0, size - data_offset)
             present = payload // col_bytes if col_bytes else 0
+            # OpenModelica 1.28 writes `enumerations` after the trajectory.
+            if ncols > 0 and _whole_matrices(f, data_offset + ncols * col_bytes, size):
+                variables[name] = (data_offset, dtype, mrows, ncols)
+                return _Scan(variables, ncols, 0)
             variables[name] = (data_offset, dtype, mrows, present)
             return _Scan(variables, ncols, payload - present * col_bytes)
 

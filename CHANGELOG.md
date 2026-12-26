@@ -8,6 +8,12 @@ this file says when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- Results of OpenModelica 1.28 are read. For a model with enumerations it
+  writes one more matrix behind the trajectory, and DSTF took the file for an
+  unfinished one, so the test could not be scored.
+
 ## [1.8.0] - 2026-11-19
 
 ### Added
