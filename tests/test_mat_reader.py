@@ -357,6 +357,49 @@ def test_bytes_past_the_last_whole_row_are_no_verdict(tmp_path):
     assert "4 bytes of a further one" in mat_shortfall(mat.path)
 
 
+def _append_enumerations(path: Path) -> int:
+    """What OpenModelica 1.28 writes behind ``data_2`` at the end of a run of
+    a model with enumerations: the names, one string a column. Returns its
+    size in bytes."""
+    names = [
+        b"Types.Dynamics(FreeInitial, FixedInitial)",
+        b"Types.Structure(av_vb, a_v_b)",
+    ]
+    width = max(map(len, names)) + 1
+    raw = struct.pack("<5i", 51, width, len(names), 0, 13) + b"enumerations\x00"
+    raw += b"".join(n.ljust(width, b"\x00") for n in names)
+    with open(path, "ab") as f:
+        f.write(raw)
+    return len(raw)
+
+
+@pytest.mark.parametrize(("tool", "dtype"), LAYOUTS)
+def test_a_whole_matrix_behind_the_trajectory_is_not_time_points(tmp_path, tool, dtype):
+    mat = _synthetic(tmp_path / "r.mat", tool, dtype, 7)
+    _append_enumerations(mat.path)
+    _assert_series(read_result_mat(mat.path), _expected(mat))
+    assert mat_shortfall(mat.path) is None
+    assert mat_reaches_time(mat.path, 2.0) == (True, 2.0)
+
+
+def test_a_file_cut_in_the_matrix_behind_the_trajectory_is_no_verdict(tmp_path):
+    """Its writer did not finish: the run may have been killed."""
+    mat = _synthetic(tmp_path / "r.mat", "openmodelica", "<f8", 7)
+    extra = _append_enumerations(mat.path)
+    whole = mat.path.read_bytes()
+    for cut in range(1, extra):
+        mat.path.write_bytes(whole[:-cut])
+        assert read_mat_time_extents(mat.path) is None, cut
+        assert mat_reaches_time(mat.path, 2.0) == (False, None), cut
+
+
+@pytest.mark.parametrize("declared", [0, 4])
+def test_a_matrix_behind_an_unfinished_count_is_no_verdict(tmp_path, declared):
+    mat = _synthetic(tmp_path / "r.mat", "openmodelica", "<f8", 7, declared=declared)
+    _append_enumerations(mat.path)
+    assert mat_reaches_time(mat.path, 2.0) == (False, None)
+
+
 def test_a_shortfall_says_how_far_the_rows_go(tmp_path):
     mat = _synthetic(tmp_path / "r.mat", "openmodelica", "<f8", 7, points=4, declared=0)
     note = mat_shortfall(mat.path)
