@@ -111,12 +111,14 @@ def test_one_key_line_under_the_matrix_says_what_a_cell_counts():
     )
     assert lines[key : key + 3] == [
         "",
-        'Passed / run. "also fails on base" = the test fails on base too '
+        'Passed / scored. "also fails on base" = the test fails on base too '
         "(or ends there the same way).",
         "",
     ]
     alone = _cell("head", "Python/linux", [NotPassing("Lib.A", "FAIL", "")])
-    assert "\n\nPassed / run.\n\n<details" in as_markdown(_summary([alone], base=None))
+    assert "\n\nPassed / scored.\n\n<details" in as_markdown(
+        _summary([alone], base=None)
+    )
 
 
 def test_a_list_s_summary_line_is_in_the_owner_s_words_and_opens_on_a_new_failure():
@@ -373,3 +375,45 @@ def test_json_holds_every_cell_and_row():
         "hint": "",
     }
     assert cells[("base", "Python/linux")]["not_new"] is None
+
+
+def test_a_cell_counts_a_marked_test_that_did_not_pass_apart():
+    """A test marked skip fails no run: its FAIL is not read as one of the
+    run's. A SKIPPED test says it by its word."""
+    fail = NotPassing("Lib.A", "FAIL", "")
+    cells = [
+        _cell(
+            "one",
+            "Python/linux",
+            [],
+            passed=2,
+            totals={"total": 3, "PASS": 2, "FAIL": 1, "SKIPPED": 1},
+            marked=[Marked("Lib.S", "SKIPPED", "m"), Marked("Lib.M", "FAIL", "m")],
+        ),
+        _cell(
+            "mixed",
+            "Python/linux",
+            [fail, fail],
+            total=4,
+            totals={"total": 4, "PASS": 1, "FAIL": 3},
+            marked=[Marked("Lib.M", "FAIL", "m")],
+        ),
+        _cell(
+            "none",
+            "Python/linux",
+            [NotPassing("Lib.N", "NO_REF", "")],
+            total=4,
+            totals={"total": 4, "PASS": 2, "NO_REF": 2},
+            marked=[Marked("Lib.M", "NO_REF", "m"), Marked("Lib.P", "PASS", "m")],
+        ),
+    ]
+    (row,) = [
+        line
+        for line in as_markdown(_summary(cells, base=None)).splitlines()
+        if line.startswith("| Python/linux")
+    ]
+    assert row == (
+        "| Python/linux | 2/3 (1 FAIL marked skip, 1 SKIPPED) | "
+        "1/4 (2 FAIL, 1 FAIL marked skip) | "
+        "1/4 (1 no baseline, 1 no baseline marked skip) |"
+    )

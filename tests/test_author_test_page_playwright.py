@@ -47,8 +47,8 @@ from dstf.comparison.snap import snapped  # noqa: E402
 from dstf.figures.plotly import GRIP, RING_PATH  # noqa: E402
 from test_author_suite_playwright import (  # noqa: E402
     EXPECT_TIMEOUT,
-    READY_TIMEOUT,
     _start,
+    _stop,
 )
 from test_interactive_figures import UNDER_TOOLBAR  # noqa: E402
 from test_session import (  # noqa: E402
@@ -135,9 +135,7 @@ def _served(
     finally:
         if context is not None:
             context.close()
-        if proc.poll() is None:
-            proc.terminate()
-            proc.wait(READY_TIMEOUT)
+        _stop(proc)
     assert spec_file.read_bytes() == before
 
 

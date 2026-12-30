@@ -8,7 +8,7 @@ from typing import Any
 
 from ..backends.types import variable_name
 from ..config import ConfigError, baseline_points_refused, json_from_bytes
-from ..json_types import HOLDS, SAID, holds, is_whole, said
+from ..json_types import holds, is_whole, said
 from ..storage.ref_index import _atomic_write_text
 from . import spec_shape
 from .test_registry import TestModel
@@ -84,13 +84,15 @@ def check_entry_keys(entry: dict, model_id: str) -> None:
     that is no string, a ``simulation`` value of another type than
     ``spec_shape.SIMULATION`` gives its key (``"stop_time": "abc"`` was a
     warning and a run to the default second; ``"100"`` and ``true`` were
-    converted, ``2.5`` intervals cut to 2). ``null`` there stays "not set".
+    converted, ``2.5`` intervals cut to 2; a ``timeout`` of 0 or less stopped
+    every run at once). ``null`` there stays "not set".
 
     And refuse a mark that marks nothing: a ``skip`` that is no reason
     (``""``, ``false``, ``null``), a ``backends`` key that names no backend
     (:func:`check_backend_key`), a key of its block nothing reads
     (``spec_shape.BACKEND``), a block that says none of them (``{}``), a
-    ``timeout`` there that is no whole number.
+    ``backends`` that holds no block, a ``timeout`` there that is no whole
+    number of 1 or more.
 
     Raises :class:`EntryKeyError`.
     """
@@ -131,6 +133,15 @@ def check_entry_keys(entry: dict, model_id: str) -> None:
                     f"{here}.{key}[{i}]", f"must be {one}, got {_as_json(item)}"
                 )
 
+    def typed(where: str, schema: Mapping[str, Any], value: object) -> None:
+        """``value``: what ``schema`` takes, or refused. A whole number
+        written as a float (``500.0``) is still read here, and reaches the
+        test as an int (:func:`_spec_number`): this file's reading is
+        pinned, where testing.json's is strict."""
+        whole = schema.get("type") == "integer" and is_whole(value)
+        if not holds(schema, int(value) if whole else value):  # type: ignore[call-overload]
+            raise EntryKeyError(where, f"must be {said(schema)}, got {_as_json(value)}")
+
     refuse(here, entry, spec_shape.ENTRY)
     strings("variables", "a list of names or patterns", "a name or a pattern")
     strings("diagnostic_variables", "a list of names", "a name")
@@ -143,31 +154,18 @@ def check_entry_keys(entry: dict, model_id: str) -> None:
         refuse(f"{here}.simulation", simulation, spec_shape.SIMULATION)
         for key, value in simulation.items():
             # `null` is "not set", as this module's own example writes it.
-            if value is None:
-                continue
-            kind = spec_shape.SIMULATION[key].schema["type"]
-            # A whole number written as a float (`500.0`) is still read
-            # here, and reaches the test as an int (`_spec_number`): this
-            # file's reading is pinned, where testing.json's is strict.
-            if not (HOLDS[kind](value) or (kind == "integer" and is_whole(value))):
-                raise EntryKeyError(
-                    f"{here}.simulation.{key}",
-                    f"must be {SAID[kind]}, got {_as_json(value)}",
-                )
+            if value is not None:
+                schema = spec_shape.SIMULATION[key].schema
+                typed(f"{here}.simulation.{key}", schema, value)
 
-    def mark_value(where: str, schema: Mapping[str, Any], value: object) -> None:
-        """``value`` of a mark: what ``schema`` takes, or refused — a
-        whole number of seconds written ``60.0`` too, as in ``simulation``.
-        ``null`` and ``false`` are refused: absent is the only "no mark"."""
-        if holds(schema, value):
-            return
-        if schema.get("type") == "integer" and is_whole(value):
-            return
-        raise EntryKeyError(where, f"must be {said(schema)}, got {_as_json(value)}")
-
+    # A mark's `null` and `false` are refused: absent is the only "no mark".
     if "skip" in entry:
-        mark_value(f"{here}.skip", spec_shape.ENTRY["skip"].schema, entry["skip"])
+        typed(f"{here}.skip", spec_shape.ENTRY["skip"].schema, entry["skip"])
     marks = block(here, entry, "backends")
+    if marks == {}:
+        raise EntryKeyError(
+            f"{here}.backends", "says nothing: name a backend, or leave the key out"
+        )
     for key, mark in (marks or {}).items():
         where = f"{here}.backends.{key}"
         check_backend_key(where, key)
@@ -179,7 +177,7 @@ def check_entry_keys(entry: dict, model_id: str) -> None:
                 where, f"says nothing: a block names {' or '.join(spec_shape.BACKEND)}"
             )
         for name, value in mark.items():
-            mark_value(f"{where}.{name}", spec_shape.BACKEND[name].schema, value)
+            typed(f"{where}.{name}", spec_shape.BACKEND[name].schema, value)
 
     comparison = block(here, entry, "comparison")
     if comparison is None:

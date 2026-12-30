@@ -169,7 +169,7 @@ def drained(tmp_path, monkeypatch):
         run_result=stopped,
         message="Cancelled",
     )
-    path.write_status([item])
+    path.write_status([item], len(tests), 0)
     return dstf, config.work_dir
 
 

@@ -250,8 +250,9 @@ class TestKillProcessTreeRealProcesses:
 
 def _step_the_clock(monkeypatch, seconds: float) -> None:
     """Step the wall clock by *seconds*, as a WSL pause or an NTP correction
-    does, where psutil reads it: the boot time, read afresh on every
-    ``create_time()``. The clock itself is not touched."""
+    does, where psutil reads it: the boot time, read afresh for every new
+    ``Process`` since psutil 7.1 (an earlier psutil keeps its first reading, so
+    nothing steps there). The clock itself is not touched."""
     import psutil._pslinux as pslinux
 
     real_boot_time = pslinux.boot_time
@@ -518,9 +519,16 @@ class TestJuliaTimeoutKill:
         )
 
         # No response ever arrives on the stdout queue → deadline expires.
-        tr = worker.run_test_with_timeout(_tm(), "test_0001", timeout=0.1)
+        test = _tm()
+        test.timeout = 60  # the entry's own limit: the one the message names
+        tr = worker.run_test_with_timeout(test, "test_0001", timeout=0.1)
 
         assert tr.timed_out is True
+        assert tr.error_message == (
+            "Julia simulation exceeded 0.1s timeout (the limit is "
+            "simulation.timeout in test_spec.json: raise it there, or for one "
+            "backend with backends.<Backend>.timeout)"
+        )
         assert tr.worker_killed is True
         assert killed == [(4242, "julia")]
         assert worker.pids == set()

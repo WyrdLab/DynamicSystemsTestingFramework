@@ -515,7 +515,9 @@ class Session:
         self._workers: int | None = None
         #: The pool's ``write_status`` (`pipeline.ItemRun`), kept past the
         #: pool: the last items' snapshot is written after it closed.
-        self._write_status: Callable[[Iterable[QueueItem]], None] | None = None
+        self._write_status: Callable[[Iterable[QueueItem], int, int], None] | None = (
+            None
+        )
         #: Why this project's backend cannot be queued on, once an
         #: `enqueue` found out; None while nothing says so.
         self.queue_refusal: str | None = None
@@ -2378,13 +2380,16 @@ class Session:
         comparisons = list(self.comparisons.values())
         results = dict(project.results)
         theme = project.config.theme
+        project_tests = len(project.tests)
+        # None of these is a test the queue ran, marked or not (`_ran_here`).
+        skipped = sum(c.skipped for c in comparisons)
 
         def run() -> None:
             from ..backends.progress import stamp_verdicts
             from ..reporting.dashboard_render import render_final
             from ..reporting.verdicts import status_word
 
-            write(items)
+            write(items, project_tests, skipped)
             # Each row's verdict beside its simulation status, as a `run`
             # leaves it: "passed" there says only that the simulation ran.
             stamp_verdicts(work_dir, {c.model_id: status_word(c) for c in comparisons})

@@ -122,9 +122,10 @@ class Cell:
     #: Dymola/linux"); "" otherwise
     base_note: str = ""
     #: the file's ``selection`` (a run of N of the project's M tests: N, M
-    #: and what narrowed them — a filter, a package, a rerun, a revision;
-    #: or a compare that scored N of them, marked ``compare``); None for a
-    #: run of every test, and in a file written before the key existed
+    #: and what narrowed them — a filter, a package, a rerun, a revision,
+    #: the authoring tool's queue; or a compare that scored N of them,
+    #: marked ``compare``); None for a run of every test, and in a file
+    #: written before the key existed
     selection: dict | None = None
 
     @property

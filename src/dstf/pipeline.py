@@ -27,8 +27,9 @@ import json
 import shutil
 import threading
 import time
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .storage.names import baseline_stem
@@ -54,18 +55,18 @@ class RunOutcome:
             ``success=False``, as ``compare`` reports it.
         scope_tests: The tests run or, with ``merge``, read back.
         notices: Lines for the caller to show.
-        report_pages_removed: How many per-test report pages the run removed as
-            out of date.
+        report_pages_removed: The tests, by model id, whose report page the
+            run removed as out of date.
     """
 
     manifests: list[BatchManifest]
     results: dict[str, TestResult]
     scope_tests: list[TestModel]
     notices: list[str]
-    #: How many per-test report pages the run removed as stale
+    #: The tests whose report page the run removed as stale
     #: (:func:`wipe_stale_state_for_scope`). The pipeline writes none back —
     #: the caller says so unless it is about to.
-    report_pages_removed: int = 0
+    report_pages_removed: list[str] = field(default_factory=list)
 
 
 def write_id_mapping(store: ReferenceStore, config: Config) -> None:
@@ -86,16 +87,39 @@ def write_id_mapping(store: ReferenceStore, config: Config) -> None:
     )
 
 
+def remove_report_dirs(
+    work_dir: Path, model_ids: Iterable[str], ref_id_map: Mapping[str, str]
+) -> list[str]:
+    """Remove each test's report directory, ``<work_dir>/reports/<report_dir>/``:
+    its page (``interactive.html``) and the ``comparison_data.json`` sidecar the
+    dashboard's enricher reads. ``report_dir`` is ``ref_<code>`` when a baseline
+    exists for the model (``ref_id_map``), else its ``test_NNNN`` key. Returns
+    the tests whose PAGE went. The test's simulation folder is not touched."""
+    from .backends.base import last_test_keys
+
+    model_to_key = last_test_keys(work_dir)
+    pages_removed = []
+    for model_id in model_ids:
+        report_dir = ref_id_map.get(model_id) or model_to_key.get(model_id)
+        if report_dir:
+            rep_dir = work_dir / "reports" / report_dir
+            if rep_dir.exists():
+                if (rep_dir / "interactive.html").exists():
+                    pages_removed.append(model_id)
+                shutil.rmtree(rep_dir)
+    return pages_removed
+
+
 def wipe_stale_state_for_scope(
     config: Config,
     tests: list,
     ref_id_map: dict,
     *,
     wipe_sim_dirs: bool,
-) -> int:
+) -> list[str]:
     """Clear per-test report sidecars (and optionally sim work dirs) for
-    the tests this invocation is about to (re-)process. Returns how many
-    report PAGES (``interactive.html``) went with them: a caller that will
+    the tests this invocation is about to (re-)process. Returns the
+    tests whose report PAGE (``interactive.html``) went: a caller that will
     not write them again tells the user, who otherwise finds a `--report`'s
     pages gone after a plain run.
 
@@ -107,10 +131,7 @@ def wipe_stale_state_for_scope(
 
     Two layers of state to clear per test:
 
-    1. Per-test report dir at ``<work_dir>/reports/<report_dir>/``. Holds
-       the ``comparison_data.json`` sidecar (read by the dashboard's
-       enricher) and ``interactive.html``. ``report_dir`` is ``ref_<code>``
-       when a baseline exists for the model, else ``test_NNNN``.
+    1. Per-test report dir (:func:`remove_report_dirs`).
 
     2. Per-test sim work dir at ``<work_dir>/<test_key>/``. Holds the
        backend's outputs (.mat, log, dsfinal, etc.). ``wipe_sim_dirs=True``
@@ -133,23 +154,13 @@ def wipe_stale_state_for_scope(
     # it says of the run is about to be stale. A scoring run or compare
     # writes it again.
     remove_verdicts(work_dir)
-    model_to_key = last_test_keys(work_dir)
-
-    reports_root = work_dir / "reports"
-    pages_removed = 0
-    for test in tests:
-        test_key = model_to_key.get(test.model_id)
-        report_dir = ref_id_map.get(test.model_id) or test_key
-        if wipe_sim_dirs and test_key:
-            sim_dir = work_dir / test_key
-            if sim_dir.exists():
-                shutil.rmtree(sim_dir)
-        if report_dir:
-            rep_dir = reports_root / report_dir
-            if rep_dir.exists():
-                pages_removed += (rep_dir / "interactive.html").exists()
-                shutil.rmtree(rep_dir)
-    return pages_removed
+    if wipe_sim_dirs:
+        model_to_key = last_test_keys(work_dir)
+        for test in tests:
+            test_key = model_to_key.get(test.model_id)
+            if test_key and (work_dir / test_key).exists():
+                shutil.rmtree(work_dir / test_key)
+    return remove_report_dirs(work_dir, [t.model_id for t in tests], ref_id_map)
 
 
 def run_cross_backend_chains(tests, backend, config, store) -> list[str]:
@@ -426,12 +437,20 @@ class ItemRun:
             manifest.record_result(run_result, metadata)
         return self.backend.result_of_run(test, test_key, run_result)
 
-    def write_status(self, items: Iterable[QueueItem]) -> None:
+    def write_status(
+        self, items: Iterable[QueueItem], project_tests: int, skipped: int
+    ) -> None:
         """Write ``status.json`` and the (live) ``dashboard.html`` for the
         *items* that ran — one snapshot, as a list run leaves it at its end,
         each row passed / failed / timed_out / cancelled. Items that never
         ran (removed, or failed before a worker started) have no row. The
-        caller renders the final page (``render_final``) as after a run."""
+        caller renders the final page (``render_final``) as after a run.
+
+        Where they and the tests a mark keeps out (``skipped``: those that
+        read SKIPPED on that page) are fewer than the project's
+        (``project_tests``), ``selection`` says so, as a run's does:
+        ``queue`` for what chose them, ``merged`` because that page scores
+        the others too."""
         from .backends.progress import DONE_PHASE, ProgressReporter, TestStatus
         from .reporting.dashboard_render import build_rerun_flags, run_given
 
@@ -468,6 +487,17 @@ class ItemRun:
                     field_sources=item.test.field_sources,
                 )
             )
+        # A test queued again before the queue drained is in here twice.
+        ran = len({row.model_id for row in rows})
+        selection = None
+        if ran + skipped < project_tests:
+            selection = {
+                "selected": ran,
+                "skipped": skipped,
+                "of": project_tests,
+                "queue": True,
+                "merged": True,
+            }
         work_dir.mkdir(parents=True, exist_ok=True)
         progress = ProgressReporter(
             work_dir,
@@ -476,6 +506,7 @@ class ItemRun:
             metadata=self.backend._build_run_metadata(**self.backend.run_versions()),
             theme=self.config.theme,
             run_given=run_given(self.config),
+            selection=selection,
         )
         # The wall time of the items reported: from the first one's start
         # to the last one's end.

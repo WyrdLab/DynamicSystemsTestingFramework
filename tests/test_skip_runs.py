@@ -267,20 +267,51 @@ def test_a_rerun_whose_only_failure_is_marked_has_nothing_to_rerun(proj, capsys)
     }
 
 
-def test_a_filter_that_leaves_only_a_marked_test_runs_none_and_says_it_is_marked(
-    proj, capsys
+def test_rerun_all_leaves_a_marked_test_out_unless_told_to_include_it(proj, capsys):
+    """A rerun of every status: the marked test has a last result to choose
+    it by, and still is not simulated."""
+    assert proj.dstf(capsys)[0] == 0
+    first = proj.runs()
+    proj.mark()
+
+    rc, out = proj.dstf(capsys, "--rerun", "all")
+    assert rc == 0, out
+    second = proj.runs()
+    assert {m for m in EVERY if second[m] != first[m]} == {POINTS, RAMP}
+    assert {m: v["status"] for m, v in proj.verdicts().items()} == {
+        MARKED: "SKIPPED",
+        POINTS: "PASS",
+        RAMP: "PASS",
+    }
+
+    rc, out = proj.dstf(capsys, "--rerun", "all", "--include-skipped")
+    assert rc == 0, out
+    third = proj.runs()
+    assert {m for m in EVERY if third[m] != second[m]} == EVERY
+    assert proj.verdicts()[MARKED]["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("flag", "chosen"),
+    [
+        ("filter", f"that --filter {MARKED} matches"),
+        ("package", f"in --package {MARKED}"),
+    ],
+)
+def test_a_flag_that_leaves_only_a_marked_test_runs_none_and_says_it_is_marked(
+    proj, capsys, flag, chosen
 ):
     """R4j."""
     proj.mark()
-    rc, out = proj.dstf(capsys, "--filter", MARKED)
+    rc, out = proj.dstf(capsys, f"--{flag}", MARKED)
     assert rc == 0, out
     assert proj.runs() == {}
-    block = {"selected": 0, "skipped": 1, "of": 3, "filter": MARKED}
+    block = {"selected": 0, "skipped": 1, "of": 3, flag: MARKED}
     assert proj.read("status.json")["selection"] == block
     assert proj.read("verdicts.json")["selection"] == block
     assert proj.notice() == (
-        f"Not a full run. None of the 3 tests was run: the one that --filter "
-        f"{MARKED} matches is marked skip. The other 2 were not run."
+        f"Not a full run. None of the 3 tests was run: the one {chosen} is "
+        "marked skip. The other 2 were not run."
     )
     assert (
         "0/0 passed · 1 skipped (0 of 3 tests run, 1 marked skip; not a full run)"
@@ -388,7 +419,10 @@ def test_a_run_of_only_marked_tests_leaves_no_verdicts_of_the_run_before(
     rc, out = proj.dstf(capsys, *argv)
     assert rc == 0, out
     if "--merge" in argv:
-        assert proj.read("status.json") == status
+        # its record of the simulations, and no verdict: `-i` leaves none
+        after = proj.read("status.json")
+        assert _kept(after) == _kept(status)
+        assert [t["verdict"] for t in after["tests"]] == [None] * 3
     else:
         assert proj.read("status.json")["tests"] == []
     verdicts = proj.work / "verdicts.json"
@@ -437,9 +471,141 @@ def test_a_skipped_row_reads_nothing_of_an_older_report(proj, capsys):
     assert proj.dstf(capsys)[0] == 0
     assert "interactive.html" not in proj.row_html(MARKED)
     assert proj.rows()[MARKED] == (
-        f"test_0001 ref_f612690ea655 {MARKED} SKIPPED — — — — 0/0 0 — — — "
+        f"test_0001 ref_f612690ea655 {MARKED} SKIPPED — — — — — — — — — "
         f"skipped on {SAID}"
     )
+
+
+def _pages(proj: Project) -> set[str]:
+    """The models with a report page in the work directory."""
+    return {
+        json.loads(p.read_text(encoding="utf-8"))["model_id"]
+        for p in (proj.work / "reports").glob("*/comparison_data.json")
+    }
+
+
+def _removed(out: str) -> list[str]:
+    return [line for line in out.splitlines() if line.startswith("Removed ")]
+
+
+ONE_MARKED_PAGE = "Removed 1 per-test report page of a test marked skip."
+
+
+@pytest.mark.parametrize(
+    ("command", "argv", "others"),
+    [
+        ("run", [], set()),
+        ("run", ["-i"], set()),
+        ("run", ["--merge", "--filter", MARKED], {POINTS, RAMP}),
+        ("run", ["--rerun"], {POINTS, RAMP}),
+        ("compare", [], set()),
+        ("run", ["--report"], {POINTS, RAMP}),
+        ("compare", ["--report"], {POINTS, RAMP}),
+    ],
+)
+def test_a_skipped_test_s_old_report_page_goes_and_is_said_apart(
+    proj, capsys, monkeypatch, command, argv, others
+):
+    """Whatever the route that reads it SKIPPED: nothing links its page any
+    more, and `compare --report` would not write it again. Its simulation's
+    files stay."""
+    assert proj.dstf(capsys, "--report")[0] == 0
+    assert _pages(proj) == EVERY
+    simulated = [p.parent for p in proj.work.glob("test_*/*")]
+    proj.mark()
+    monkeypatch.setattr("builtins.input", lambda prompt="": "s")  # -i's review
+    rc, out = proj.dstf(capsys, *argv, command=command)
+    assert rc == 0, out
+    assert _pages(proj) == others
+    assert ONE_MARKED_PAGE in _removed(out)
+    # the unmarked tests' pages are counted without it
+    assert [line for line in _removed(out) if line != ONE_MARKED_PAGE] == (
+        []
+        if others
+        else [
+            "Removed 2 per-test report pages written by an earlier --report "
+            "(now stale); `compare --report` writes them again."
+        ]
+    )
+    assert simulated and all(folder.is_dir() for folder in simulated)
+
+
+def test_compare_accept_keeps_a_marked_test_s_report_page(proj, capsys):
+    """An accept scores nothing, so nothing of the marked test is replaced;
+    the pages of the tests it stores baselines of are out of date."""
+    assert proj.dstf(capsys, "--report")[0] == 0
+    proj.mark()
+    rc, out = proj.dstf(capsys, "--accept", command="compare")
+    assert rc == 0, out
+    assert _pages(proj) == {MARKED}
+
+
+@pytest.mark.parametrize("command", ["run", "compare"])
+@pytest.mark.parametrize(
+    ("flag", "unmarked"),
+    [
+        (
+            "--include-skipped",
+            [
+                "Removed 2 per-test report pages written by an earlier --report "
+                "(now stale); `compare --report` writes them again."
+            ],
+        ),
+        ("--only-skipped", []),
+    ],
+)
+def test_a_marked_test_s_page_that_was_scored_names_the_command_that_writes_it(
+    proj, capsys, command, flag, unmarked
+):
+    """A marked test scored anyway: a plain `compare --report` reads it
+    SKIPPED and writes it no page."""
+    assert proj.dstf(capsys, "--report")[0] == 0
+    proj.mark()
+    rc, out = proj.dstf(capsys, flag, command=command)
+    assert rc == 0, out
+    assert _removed(out) == [
+        *unmarked,
+        "Removed 1 per-test report page of a test marked skip, written by an "
+        "earlier --report (now stale); `compare --report --include-skipped` "
+        "writes it again.",
+    ]
+    # and that command does
+    assert proj.dstf(capsys, "--report", "--include-skipped", command="compare")[0] == 0
+    assert MARKED in _pages(proj)
+
+
+def test_a_run_of_only_marked_tests_removes_their_old_report_pages(proj, capsys):
+    assert proj.dstf(capsys, "--report")[0] == 0
+    simulated = [p.parent for p in proj.work.glob("test_*/*")]
+    proj.mark(MARKED, POINTS, RAMP)
+    # an accept scores nothing: the pages are left
+    assert proj.dstf(capsys, "--accept")[0] == 0
+    assert _pages(proj) == EVERY
+    rc, out = proj.dstf(capsys)
+    assert rc == 0, out
+    assert _pages(proj) == set()
+    assert _removed(out) == ["Removed 3 per-test report pages of tests marked skip."]
+    assert simulated and all(folder.is_dir() for folder in simulated)
+
+
+@pytest.mark.parametrize("report", [[], ["--report"]])
+@pytest.mark.parametrize("rerun", [False, True])
+def test_a_run_that_simulates_nothing_names_and_opens_its_page_once(
+    proj, capsys, launched_openers, rerun, report
+):
+    assert proj.dstf(capsys)[0] == 0
+    if not rerun:
+        proj.mark(MARKED, POINTS, RAMP)
+    argv = [*(["--rerun"] if rerun else []), *report]
+    page = proj.work / "dashboard.html"
+    launched_openers.clear()
+    rc = main(
+        ["run", "--config", str(proj.config), "--work-dir", str(proj.work)] + argv
+    )
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert out.splitlines().count(f"View: {page.resolve().as_uri()}") == 1
+    assert launched_openers == [page]
 
 
 def _unreadable_override(proj: Project, model: str) -> None:

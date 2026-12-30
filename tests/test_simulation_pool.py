@@ -1483,7 +1483,7 @@ def test_the_python_backend_through_the_pool_equals_run_pipeline(tmp_path):
         cancel_seconds = time.monotonic() - t0
         _wait_until(lambda: "appended" in box and _ended(fast1, fast2, box["appended"]))
         finished = [fast1, fast2, box["appended"]]
-        pool.path.write_status([slow, removed, *finished])
+        pool.path.write_status([slow, removed, *finished], len(tests), 0)
     finally:
         pool.close()
 
@@ -1680,7 +1680,7 @@ def test_a_pool_run_of_a_test_with_a_baseline_equals_run_pipeline_s(tmp_path):
     try:
         items = [pool.submit(tests[name]) for name in order]
         _wait_until(lambda: _ended(*items))
-        pool.path.write_status(items)
+        pool.path.write_status(items, len(tests), 0)
     finally:
         pool.close()
     assert not stale.exists()  # wiped under the name the report is kept by

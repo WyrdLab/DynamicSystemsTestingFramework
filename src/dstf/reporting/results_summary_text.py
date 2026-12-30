@@ -4,9 +4,10 @@ as JSON (:func:`as_json`).
 
 The Markdown: a matrix — a row per backend/os, a column per label, each
 cell PASS over the run's total, then in one parenthesis the other status
-words' counts (NO_REF's as ``no baseline``) and, with a base, ``K also fail
-on <base>`` of a cell's failures and ``J also have none on <base>`` of its
-tests with no baseline, and last ``· N of M tests run`` for a run of fewer
+words' counts (NO_REF's as ``no baseline``; a word's tests marked skip that
+ran anyway apart, after its others: ``2 FAIL, 1 FAIL marked skip``) and, with
+a base, ``K also fail on <base>`` of a cell's failures and ``J also have none
+on <base>`` of its tests with no baseline, and last ``· N of M tests run`` for a run of fewer
 than the project's tests (:attr:`Cell.selected`; ``, K marked skip`` after it
 for the tests chosen that a mark kept from running), ``· N of M tests scored``
 for such a compare (:attr:`Cell.compared`) — under it one key line, then one folded list per
@@ -25,11 +26,12 @@ from __future__ import annotations
 
 import html
 import json
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict
 
 from .results_summary import Cell, Summary
-from .status import NO_REF, PASS
+from .status import NO_REF, PASS, SKIPPED
 
 #: What a cell and a list call NO_REF: no failure, nothing to score against.
 NO_BASELINE = "no baseline"
@@ -63,11 +65,17 @@ def _also_none(n: int, base: str | None) -> str:
 def _matrix_cell(summary: Summary, cell: Cell | None) -> str:
     if cell is None:
         return _DASH
-    others = ", ".join(
-        f"{n} {NO_BASELINE if word == NO_REF else word}"
-        for word, n in cell.totals.items()
-        if word not in ("total", PASS) and n
-    )
+    marked = Counter(m.status for m in cell.marked if m.status != SKIPPED)
+    counts = []
+    for word, n in cell.totals.items():
+        if word in ("total", PASS):
+            continue
+        said = NO_BASELINE if word == NO_REF else word
+        if n > marked[word]:
+            counts.append(f"{n - marked[word]} {said}")
+        if marked[word]:
+            counts.append(f"{marked[word]} {said} {MARKED}")
+    others = ", ".join(counts)
     also = []
     if cell.not_new is not None and cell.failing:
         also.append(_also_fail(cell.not_new, summary.base))
@@ -206,7 +214,7 @@ def as_markdown(summary: Summary) -> str:
             for label in summary.labels
         ]
         lines.append(_row([folder, *cells]))
-    key = "Passed / run."
+    key = "Passed / scored."
     if summary.base is not None:
         key += (
             f' "also fails on {summary.base}" = the test fails on {summary.base} '
@@ -226,13 +234,13 @@ def as_markdown(summary: Summary) -> str:
     if any(cell.selected and not cell.compared for cell in summary.cells.values()):
         key += (
             ' "N of M tests run" = the run simulated N of the project\'s M tests '
-            "(--filter, --package, --rerun, --changed-since or --only-skipped): "
-            "not a full run."
+            "(--filter, --package, --rerun, --changed-since or --only-skipped, or "
+            "dstf author's queue): not a full run."
         )
         if any(cell.selected and cell.merged for cell in summary.cells.values()):
             key += (
-                " With --merge or --rerun the others were scored on their last "
-                "results, where there were any."
+                " With --merge or --rerun, and after dstf author's queue, the "
+                "others were scored on their last results, where there were any."
             )
     if any(cell.selected and cell.compared for cell in summary.cells.values()):
         key += (

@@ -99,7 +99,8 @@ def build_verdicts(
         "metadata": dict(metadata) if metadata else None,
         # What the run's tests were chosen by: status.json's ``selection``
         # (N of the project's M tests, and the filter, package, rerun or
-        # revision that chose them), or null for a run of every test.
+        # revision that chose them, or ``queue`` for the tool's queue), or
+        # null for a run of every test.
         "selection": dict(selection) if selection else None,
         "totals": {"total": len(comps) - counts[SKIPPED], **totals},
         "exit_code": exit_code(comps),

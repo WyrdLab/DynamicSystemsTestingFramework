@@ -139,8 +139,8 @@ one simulator goes in the same place:
   folders spell it (`Dymola`, `OpenModelica`, `FMPy`, `Julia`, `Python` —
   not a `testing.json` entry's name like `"Dymola 2025"`), or by that name
   and an operating system (`OpenModelica/windows`). A block holds `skip`, a
-  reason, and `timeout`, whole seconds; a block that holds neither is
-  refused.
+  reason, and `timeout`, whole seconds, 1 or more; a block that holds neither
+  is refused, and so is an empty `backends`.
 - **The most specific wins**: the backend and OS's block, then the
   backend's, then the entry's own `skip` and `simulation.timeout`, then the
   run's `--timeout`. A block that says only `timeout` leaves the entry's
@@ -208,7 +208,8 @@ SKIPPED; `-i` lists them SKIPPED too but leaves no `verdicts.json`; after
 `--accept`, which stores nothing, there is no `verdicts.json` and the
 dashboard has no rows. With `--merge` the last run's `status.json` is kept
 and every test is scored on its last result, the marked ones SKIPPED; under
-`-i` there is then no `verdicts.json` either.
+`-i` there is then no `verdicts.json` either, and the verdicts in
+`status.json` are cleared.
 
 ## With dstf spec add
 

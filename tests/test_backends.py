@@ -645,7 +645,11 @@ class TestTimeoutExpiredBytesHandling:
         test.backend_marks = {"OpenModelica/windows": {"timeout": 7}}
         rr = backend.run_single_test(test, "test_0001", 1, 1)
         assert rr.timed_out is True
-        assert "omc exceeded 7.0s timeout" in (rr.error_message or "")
+        assert rr.error_message == (
+            "omc exceeded 7.0s timeout (the limit is "
+            "backends.OpenModelica/windows.timeout in test_spec.json: raise it "
+            "there)"
+        )
 
 
 # ---------------------------------------------------------------------------

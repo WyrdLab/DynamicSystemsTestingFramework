@@ -97,7 +97,8 @@ class ProgressReporter:
         self.run_given = run_given
         # What this run's tests were narrowed by (`cmd_run`'s block: N
         # selected of the project's M, and the filter, package, rerun or
-        # revision that chose them), or None for a run of every test.
+        # revision that chose them; ``queue`` for the tool's queue:
+        # `ItemRun.write_status`), or None for a run of every test.
         # Written to status.json under "selection"; the dashboard says a
         # run of fewer is not a full run, and verdicts.json copies it.
         self.selection = selection

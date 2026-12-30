@@ -243,7 +243,15 @@ NO_TEST = {
     ),
     "a timeout written as text": (
         [_entry(simulation={"timeout": "60"})],
-        f'tests[{A}].simulation.timeout: must be a whole number, got "60"',
+        f'tests[{A}].simulation.timeout: must be a whole number of 1 or more, got "60"',
+    ),
+    "a timeout that stops every run at once": (
+        [_entry(simulation={"timeout": 0})],
+        f"tests[{A}].simulation.timeout: must be a whole number of 1 or more, got 0",
+    ),
+    "a negative timeout written as a float": (
+        [_entry(simulation={"timeout": -5.0})],
+        f"tests[{A}].simulation.timeout: must be a whole number of 1 or more, got -5.0",
     ),
     "a method that is no name": (
         [_entry(simulation={"method": 5})],

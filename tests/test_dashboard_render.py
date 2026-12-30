@@ -2308,6 +2308,20 @@ def _notice(tmp_path: Path, selection, mode: str) -> str | None:
             "changed since base (2 files). The other 12 are not run.",
         ),
         (
+            {"selected": 1, "skipped": 0, "of": 14, "queue": True, "merged": True},
+            "final",
+            "Not a full run. 1 of 14 tests was run from dstf author's queue. The "
+            "other 13 were not run: their last results, where there are any, are "
+            "scored.",
+        ),
+        (
+            {"selected": 13, "skipped": 0, "of": 14, "queue": True, "merged": True},
+            "final",
+            "Not a full run. 13 of 14 tests were run from dstf author's queue. "
+            "The other 1 was not run: its last result, if there is one, is "
+            "scored.",
+        ),
+        (
             _selection(1, 2, files=1),
             "final",
             "Not a full run. 1 of 2 tests was run: the one that uses what "

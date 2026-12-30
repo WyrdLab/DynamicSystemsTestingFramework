@@ -91,7 +91,7 @@ def test_no_baseline_on_both_sides_is_no_failure(tmp_path, capsys):
         "on main) |"
     )
     assert lines[4] == (
-        'Passed / run. "also fails on main" = the test fails on main too (or ends '
+        'Passed / scored. "also fails on main" = the test fails on main too (or ends '
         'there the same way). "no baseline" = NO_REF: nothing stored to score '
         "against, so not a failure."
     )
@@ -202,8 +202,8 @@ def test_a_run_of_only_the_tests_a_change_touches_says_so(tmp_path, capsys):
     ) in out
     assert (
         '"N of M tests run" = the run simulated N of the project\'s M tests '
-        "(--filter, --package, --rerun, --changed-since or --only-skipped): "
-        "not a full run."
+        "(--filter, --package, --rerun, --changed-since or --only-skipped, or "
+        "dstf author's queue): not a full run."
     ) in out
     assert "last results" not in out
 

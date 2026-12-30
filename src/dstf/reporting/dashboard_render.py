@@ -438,7 +438,8 @@ _EVERY_TEST_FILE = {NO_CLASS: "that no class stores"}
 
 def run_notice(selection: object, mode: str) -> list[dict] | None:
     """The notice a run of fewer than the project's tests carries
-    (``status.json``'s ``selection``: ``cli.run_cmds._narrowed``'s block),
+    (``status.json``'s ``selection``: ``cli.run_cmds._narrowed``'s block, or
+    ``pipeline.ItemRun.write_status``'s for ``dstf author``'s queue),
     or a compare that scored fewer (the block marked ``compare``, D170), as
     the sentence's parts in order — each ``{"text", "code"}``, ``code``
     true for a value the user gave (a filter, a package, a revision),
@@ -458,7 +459,8 @@ def run_notice(selection: object, mode: str) -> list[dict] | None:
     where there are any, are scored". A changed file no class could be
     asked for (``every_test``) ran each test the other flags left: after
     them, "1 file that no class stores changed since REV, so each of them
-    was run".
+    was run". The tests ``dstf author``'s queue ran (``queue``) "were run
+    from dstf author's queue".
 
     The tests the flags chose that a mark kept from running (``skipped``)
     are counted apart — "…, and 1 marked skip was not run" — and a run of
@@ -596,7 +598,8 @@ def _notice_body(selection: Mapping, mode: str) -> list[dict] | None:
             [text(f"{uses} what changed since "), code(str(rev)), text(f" ({changed})")]
         )
     if not (within or clauses):
-        return [text(f"{n} of {of} tests {ran}{marked}{others}")]
+        queued = " from dstf author's queue" if selection.get("queue") is True else ""
+        return [text(f"{n} of {of} tests {ran}{queued}{marked}{others}")]
     parts = [text(f"{n} of {of} tests {ran}: ")]
     parts += [text("the one" if head == 1 else "the ones"), *within]
     parts += _that(clauses, text)

@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import jsonschema
 import numpy as np
 import pytest
 
@@ -878,7 +879,6 @@ def test_a_refused_spec_entry_is_one_line_and_exit_two(tmp_path, capsys):
 
 
 def test_spec_schema_lists_the_key_with_its_two_forms(tmp_path):
-    jsonschema = pytest.importorskip("jsonschema")
     out = tmp_path / "schema.json"
     assert main(["spec", "schema", "--output", str(out)]) == 0
     schema = json.loads(out.read_text(encoding="utf-8"))
