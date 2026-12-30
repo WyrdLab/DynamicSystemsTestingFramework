@@ -427,8 +427,10 @@ class _Socket:
 
 
 class TestWhereAnErrorIs:
-    def test_the_error_ompython_raises_is_read_with_its_file_and_line(self):
-        text, file, line = _last_error(BROKEN.replace("{root}", "/lib"))
+    @pytest.mark.parametrize("key", ["filename", "fileName"], ids=["1.27", "1.28"])
+    def test_the_error_ompython_raises_is_read_with_its_file_and_line(self, key):
+        records = BROKEN.replace("filename = ", f"{key} = ")
+        text, file, line = _last_error(records.replace("{root}", "/lib"))
         assert text == "[syntax:error:2] No viable alternative near token: *"
         assert (file, line) == ("/lib/Examples/A.mo", 5)
 
