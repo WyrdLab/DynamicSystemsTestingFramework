@@ -12,7 +12,9 @@ markers. About two and a half minutes in all.
 
 from __future__ import annotations
 
+import re
 import shutil
+import subprocess
 import sys
 import threading
 import time as clock
@@ -70,6 +72,13 @@ def _ompython_available() -> bool:
     except ImportError:
         return False
     return shutil.which("omc") is not None
+
+
+def _omc_writes_4_kb_blocks() -> bool:
+    """omc 1.27 does; 1.28 collects 1 MB first, more than these runs write."""
+    said = subprocess.run(["omc", "--version"], capture_output=True, text=True).stdout
+    major, minor = re.search(r"(\d+)\.(\d+)", said).groups()
+    return (int(major), int(minor)) < (1, 28)
 
 
 _needs_sleep = pytest.mark.skipif(
@@ -259,8 +268,9 @@ def test_dymola_timed_out_run_is_shown_and_not_passed(tmp_path):
 
 @real_openmodelica
 def test_openmodelica_writes_in_blocks_unless_the_run_is_watched(tmp_path):
-    """Without ``live_results`` the rows reach the file a 4 KB block at a
-    time under a header that counts 0: polls go by with nothing new. With it
+    """Without ``live_results`` the rows reach the file a block at a time
+    (:func:`_omc_writes_4_kb_blocks`) under a header that counts 0: polls go
+    by with nothing new. With it
     (``-mat_sync=1``) every poll has new rows and the header keeps count.
     Either way the polls end as the finished file."""
     plain_dir, live_dir = tmp_path / "plain", tmp_path / "live"
@@ -273,12 +283,15 @@ def test_openmodelica_writes_in_blocks_unless_the_run_is_watched(tmp_path):
     writing = [
         (size, declared) for s, size, declared in plain.polls if 0 < s.rows < rows
     ]
-    assert len(writing) >= 4
-    assert {declared for _, declared in writing} == {0}
-    steps = [b - a for (a, _), (b, _) in zip(writing, writing[1:])]
-    assert all(step % 4096 == 0 for step in steps), steps
-    assert steps.count(0) >= 2 and max(steps) >= 4096, steps
-    _assert_grew_in_order(plain, 0)
+    if _omc_writes_4_kb_blocks():
+        assert len(writing) >= 4
+        assert {declared for _, declared in writing} == {0}
+        steps = [b - a for (a, _), (b, _) in zip(writing, writing[1:])]
+        assert all(step % 4096 == 0 for step in steps), steps
+        assert steps.count(0) >= 2 and max(steps) >= 4096, steps
+        _assert_grew_in_order(plain, 0)
+    else:
+        assert writing == []
 
     live = _watch(live_dir, "OpenModelica", live_results=True)
     assert [r.success for r in live.runs] == [True]
@@ -301,13 +314,21 @@ def test_openmodelica_writes_in_blocks_unless_the_run_is_watched(tmp_path):
 @pytest.mark.parametrize("live", [False, True], ids=["plain", "watched"])
 def test_openmodelica_timed_out_run_is_shown_and_not_passed(tmp_path, live):
     """Killed by the timeout mid-run. Plain: the rows to the last block
-    written, under a header counting 0 — a partial result by its own file.
+    written, under a header counting 0 — a partial result by its own file
+    (omc 1.28 has written none by then: no rows, and still no pass).
     Watched: the rows to the kill, under a header that kept count — what
     stops it passing is that it stopped short of the stop time."""
     watch = _watch(tmp_path, "OpenModelica", timeout=8, live_results=live)
     (run,) = watch.runs
     assert run.success is False and run.timed_out is True
     assert run.error_message.startswith("Timed out after 8s")
+    if not live and not _omc_writes_4_kb_blocks():
+        assert watch.path.stat().st_size == 0
+        assert watch.backend.read_result(watch.test, "test_0001", None).success is False
+        recorded = watch.backend.read_last_results([watch.test])["LiveLib.Slow"]
+        assert recorded.success is False
+        assert recorded.error_message.startswith("Run recorded timed_out")
+        return
 
     rows = _assert_trace_is_the_file(watch)
     last = watch.trace.snapshots[-1]

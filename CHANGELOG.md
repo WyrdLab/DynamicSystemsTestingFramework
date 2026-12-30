@@ -13,6 +13,8 @@ this file says when they do.
 - Results of OpenModelica 1.28 are read. For a model with enumerations it
   writes one more matrix behind the trajectory, and DSTF took the file for an
   unfinished one, so the test could not be scored.
+- With OpenModelica 1.28, a library or model that does not load says why again,
+  with the file and the line. The message was only `omc answered false`.
 
 ## [1.8.0] - 2026-11-19
 

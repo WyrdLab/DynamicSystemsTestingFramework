@@ -499,7 +499,8 @@ will watch a run sets it before building the backend. There is no
 `testing.json` key and no CLI flag, so `dstf run` is never changed by it. A
 backend whose file would otherwise reach the disk late pays to write it
 promptly: OpenModelica adds `simflags="-mat_sync=1"` to its `simulate()`
-call (without it rows arrive a 4 KB block at a time). Dymola appends as it
+call (without it rows arrive a block at a time: 4 KB in OpenModelica 1.27,
+1 MB in 1.28, more than most result files hold). Dymola appends as it
 goes and needs nothing. Under `-mat_sync=1` OpenModelica also keeps the
 header's count current, so a watched run's file is "finished" by its header
 at every moment; what stops a killed one from passing is that it stopped

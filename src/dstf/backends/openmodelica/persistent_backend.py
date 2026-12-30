@@ -95,11 +95,12 @@ def _raw_reply(session, expr: str) -> tuple[str, str | None]:
 
 #: One record of omc's ``getMessagesStringInternal()``: where the message
 #: points, what it says, and its kind, level and id — the three OMPython
-#: prints as ``[kind:level:id]``.
+#: prints as ``[kind:level:id]``. omc 1.28 renamed ``filename`` to
+#: ``fileName``.
 _OMC_MESSAGE = re.compile(
     r"record OpenModelica\.Scripting\.ErrorMessage\s+"
     r"info = record OpenModelica\.Scripting\.SourceInfo\s+"
-    r'filename = "(?P<file>.*?)",\s+readonly = \w+,\s+'
+    r'file[nN]ame = "(?P<file>.*?)",\s+readonly = \w+,\s+'
     r"lineStart = (?P<line>\d+),.*?"
     r"end OpenModelica\.Scripting\.SourceInfo;,\s+"
     r'message = "(?P<message>.*?)",\n\s+'
