@@ -390,8 +390,10 @@ class TestExecThreadPinsItsInterface:
         )
         worker.dymola = first
 
+        returned: list = []
         t = threading.Thread(
-            target=worker.run_test, args=(_tm(), "test_0001"), daemon=True
+            target=lambda: returned.append(worker.run_test(_tm(), "test_0001")),
+            daemon=True,
         )
         t.start()
         _wait_until(lambda: "simulateModel" in first.calls)
@@ -404,6 +406,7 @@ class TestExecThreadPinsItsInterface:
         assert not t.is_alive()
         assert second.calls == []
         assert "savelog" in first.calls
+        assert [r.test_key for r in returned] == ["test_0001"]  # it ran to its end
 
     def test_om_run_test_uses_the_session_it_started_with(self, tmp_path):
         from dstf.backends.openmodelica.persistent_backend import (
@@ -416,14 +419,16 @@ class TestExecThreadPinsItsInterface:
 
         worker = OpenModelicaWorker(
             0,
-            SimpleNamespace(work_dir=tmp_path),
+            SimpleNamespace(work_dir=tmp_path, library_dir=tmp_path),
             SimpleNamespace(std_version="3.3", diagnostic_variables=[], mat_sync=False),
             lambda: None,
         )
         worker.session = first
 
+        returned: list = []
         t = threading.Thread(
-            target=worker.run_test, args=(_tm(), "test_0001"), daemon=True
+            target=lambda: returned.append(worker.run_test(_tm(), "test_0001")),
+            daemon=True,
         )
         t.start()
         _wait_until(lambda: any(c.startswith("simulate(") for c in first.calls))
@@ -436,6 +441,7 @@ class TestExecThreadPinsItsInterface:
         assert second.calls == []
         # getErrorString() runs after the simulate call — on the old session.
         assert any(c.startswith("getErrorString") for c in first.calls)
+        assert [r.test_key for r in returned] == ["test_0001"]  # it ran to its end
 
 
 def _wait_until(pred, timeout: float = 10.0) -> None:

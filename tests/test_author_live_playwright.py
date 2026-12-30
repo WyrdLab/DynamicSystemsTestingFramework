@@ -3,8 +3,8 @@ two-package FakeLib on the Python backend made live (`live_hooks`,
 `live_fake`) — a real pool, a real subprocess per run, a real DSresult file
 growing a row at a time, and a test that steers how fast and how far.
 
-What only a browser shows: the Actual trace gaining points second by
-second, the time axis spanning the whole run from the first of them, a
+What only a browser shows: the Actual trace gaining points as the file
+grows, the time axis spanning the whole run from the first of them, a
 box zoom surviving every update, the pills gone while nothing is scored,
 the marker where a cancelled run stopped — in the muted token of both
 themes — and Accept saying why it will not take a partial result."""
@@ -139,8 +139,15 @@ def _plot(page) -> dict:
     return page.evaluate(PLOT)
 
 
-def _points(page) -> int:
-    return len(_plot(page)["x"] or [])
+def _grow_to(page, cfg: Path, row: int) -> None:
+    """Let A's run write up to ``row`` and wait until the page has drawn it:
+    the run waits for the page, however slow the machine is."""
+    steer(_examples(cfg), A, hold=row)
+    page.wait_for_function(
+        f"(n) => (({PLOT})() || {{x: []}}).x.length === n",
+        arg=row,
+        timeout=RUN_TIMEOUT,
+    )
 
 
 def _box_zoom(page, fx: tuple[float, float], fy: tuple[float, float]) -> None:
@@ -161,13 +168,12 @@ def _box_zoom(page, fx: tuple[float, float], fy: tuple[float, float]) -> None:
 def test_a_running_test_s_trace_grows_and_ends_on_its_scored_result(
     tmp_path, playwright_browser
 ):
-    """400 rows at 40 ms a row, held at the 300th: twelve seconds of a run
-    to watch."""
+    """A run of 400 rows, held at one after another (`_grow_to`)."""
     proc, _url, page, _context, errors, cfg = _served(
         tmp_path,
         playwright_browser,
         hooks=LIVE_HOOKS,
-        setup=_live(rows=400, pause=0.04, hold=300),
+        setup=_live(rows=400, pause=0.005, hold=50),
     )
     times = np.linspace(0.0, 1.0, 400)
     try:
@@ -176,14 +182,9 @@ def test_a_running_test_s_trace_grows_and_ends_on_its_scored_result(
         expect(strip).to_have_text(RUNNING_AT, timeout=RUN_TIMEOUT)
         expect(page.locator(".dstf-subheader .dstf-badge")).to_have_text("RUNNING")
 
-        # The trace gains points over three consecutive seconds.
-        page.wait_for_function(f"() => (({PLOT})() || {{x: []}}).x.length > 2")
-        counts = [_points(page)]
-        for _ in range(3):
-            page.wait_for_timeout(1100)
-            counts.append(_points(page))
-        assert counts == sorted(set(counts)) and len(counts) == 4, counts
-        assert counts[-1] < 300
+        # The trace gains points as the run's file does.
+        for row in (50, 90, 130, 170):
+            _grow_to(page, cfg, row)
 
         # The time axis is the whole run's from the start; no verdict stands.
         read = _plot(page)
@@ -205,12 +206,8 @@ def test_a_running_test_s_trace_grows_and_ends_on_its_scored_result(
         ).click()
         page.wait_for_function(f"() => ({SHOWN})()[1] === 'legendonly'")
         assert page.evaluate(SHOWN) == [True, "legendonly"]
-        at = _points(page)
-        for _ in range(3):
-            page.wait_for_function(
-                f"(n) => ({PLOT})().x.length > n", arg=at, timeout=EXPECT_TIMEOUT
-            )
-            at = _points(page)
+        for row in (210, 250, 300):
+            _grow_to(page, cfg, row)
             kept = _plot(page)
             assert (kept["xrange"], kept["yrange"]) == (
                 zoomed["xrange"],
@@ -223,7 +220,6 @@ def test_a_running_test_s_trace_grows_and_ends_on_its_scored_result(
         expect(strip).to_have_text(
             f"Running on worker 1 — t = {want} / 1 s", timeout=RUN_TIMEOUT
         )
-        page.wait_for_function(f"() => ({PLOT})().x.length === 300")
         read = _plot(page)
         assert seconds(read["x"][-1]) == want
         assert np.allclose(read["x"], times[:300])
@@ -608,11 +604,11 @@ def test_a_running_test_s_editor_offers_what_a_click_takes_through_every_update(
     Ctrl+click and one adds nothing; a window's ⌖ is drawn, and it stays
     armed — outline, line and all — beside a box zoom while the trace
     grows under both, then takes its click. The same after a cancel."""
-    proc, _url, page, _context, errors, _cfg = _served(
+    proc, _url, page, _context, errors, cfg = _served(
         tmp_path,
         playwright_browser,
         hooks=LIVE_HOOKS,
-        setup=_treed(rows=400, pause=0.04, hold=300),
+        setup=_treed(rows=400, pause=0.005, hold=50),
     )
     pending = page.locator(".dstf-header-row").get_by_role(
         "button", name=re.compile("pending edit")
@@ -664,12 +660,8 @@ def test_a_running_test_s_editor_offers_what_a_click_takes_through_every_update(
         zoomed = _plot(page)
         assert zoomed["xrange"] != [0.0, 1.0]
         said = "Click the plot to set window start — Esc cancels."
-        at = _points(page)
-        for _ in range(3):
-            page.wait_for_function(
-                f"(n) => ({PLOT})().x.length > n", arg=at, timeout=EXPECT_TIMEOUT
-            )
-            at = _points(page)
+        for row in (210, 250, 300):
+            _grow_to(page, cfg, row)
             kept = _plot(page)
             assert (kept["xrange"], kept["yrange"]) == (
                 zoomed["xrange"],

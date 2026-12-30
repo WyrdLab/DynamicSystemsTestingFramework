@@ -530,6 +530,26 @@ def test_a_skipped_test_s_old_report_page_goes_and_is_said_apart(
     assert simulated and all(folder.is_dir() for folder in simulated)
 
 
+@pytest.mark.parametrize("command", ["run", "compare"])
+@pytest.mark.parametrize("broken", [True, False])
+def test_a_skipped_test_s_old_page_goes_when_its_baseline_does_not_read(
+    proj, capsys, command, broken
+):
+    """The page is under the baseline's name, which a file that holds a
+    merge's conflict markers, or is gone, no longer gives."""
+    assert proj.dstf(capsys, "--report")[0] == 0
+    proj.mark()
+    (baseline,) = [p for p in proj.refs.glob("ref_*.json") if MARKED in p.read_text()]
+    if broken:
+        baseline.write_text("<<<<<<< HEAD\n", encoding="utf-8")
+    else:
+        baseline.unlink()
+    rc, out = proj.dstf(capsys, "--report", command=command)
+    assert rc == 0, out
+    assert _pages(proj) == {POINTS, RAMP}
+    assert _removed(out) == [ONE_MARKED_PAGE]
+
+
 def test_compare_accept_keeps_a_marked_test_s_report_page(proj, capsys):
     """An accept scores nothing, so nothing of the marked test is replaced;
     the pages of the tests it stores baselines of are out of date."""

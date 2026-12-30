@@ -18,6 +18,7 @@ import json
 from dataclasses import dataclass
 
 from dstf.pipeline import wipe_stale_state_for_scope
+from dstf.storage.names import baseline_stem
 
 
 @dataclass
@@ -192,3 +193,21 @@ def test_wipe_names_the_tests_whose_report_page_it_removed(tmp_path):
     assert removed == ["Lib.A"]
     assert not (tmp_path / "reports" / "ref_0042").exists()
     assert not (tmp_path / "reports" / "test_0002").exists()
+
+
+def test_wipe_takes_the_page_written_before_the_test_had_a_baseline(tmp_path):
+    """It is under the test key; the test's name is its baseline's now. A page
+    under each is one test's."""
+    stem = baseline_stem("Lib.A")
+    _seed_batch_manifest(tmp_path, {"test_0001": "Lib.A", "test_0002": "Lib.B"})
+    for folder in ("test_0001", "test_0002", stem):
+        _seed_dir(tmp_path / "reports" / folder)
+        (tmp_path / "reports" / folder / "interactive.html").write_text("<html>")
+    removed = wipe_stale_state_for_scope(
+        _FakeConfig(tmp_path),
+        [_FakeTest("Lib.A")],
+        ref_id_map={"Lib.A": stem},
+        wipe_sim_dirs=False,
+    )
+    assert removed == ["Lib.A"]
+    assert [p.name for p in (tmp_path / "reports").iterdir()] == ["test_0002"]

@@ -93,20 +93,27 @@ def remove_report_dirs(
     """Remove each test's report directory, ``<work_dir>/reports/<report_dir>/``:
     its page (``interactive.html``) and the ``comparison_data.json`` sidecar the
     dashboard's enricher reads. ``report_dir`` is ``ref_<code>`` when a baseline
-    exists for the model (``ref_id_map``), else its ``test_NNNN`` key. Returns
-    the tests whose PAGE went. The test's simulation folder is not touched."""
+    exists for the model (``ref_id_map``), else its ``test_NNNN`` key. Both go,
+    whichever is its name now: a baseline stored, deleted or broken since the
+    page was written left it behind under the other. Returns the tests whose
+    PAGE went. The test's simulation folder is not touched."""
     from .backends.base import last_test_keys
+    from .storage.names import baseline_stem
 
     model_to_key = last_test_keys(work_dir)
     pages_removed = []
     for model_id in model_ids:
-        report_dir = ref_id_map.get(model_id) or model_to_key.get(model_id)
-        if report_dir:
+        report_dirs = [ref_id_map.get(model_id) or baseline_stem(model_id)]
+        if test_key := model_to_key.get(model_id):
+            report_dirs.append(test_key)
+        had_page = False
+        for report_dir in report_dirs:
             rep_dir = work_dir / "reports" / report_dir
             if rep_dir.exists():
-                if (rep_dir / "interactive.html").exists():
-                    pages_removed.append(model_id)
+                had_page |= (rep_dir / "interactive.html").exists()
                 shutil.rmtree(rep_dir)
+        if had_page:
+            pages_removed.append(model_id)
     return pages_removed
 
 
@@ -487,8 +494,10 @@ class ItemRun:
                     field_sources=item.test.field_sources,
                 )
             )
-        # A test queued again before the queue drained is in here twice.
-        ran = len({row.model_id for row in rows})
+        # A test queued again before the queue drained is in here twice: the
+        # later row stands. A cancelled test has no result: it did not run.
+        last = {row.model_id: row.status for row in rows}
+        ran = sum(status != "cancelled" for status in last.values())
         selection = None
         if ran + skipped < project_tests:
             selection = {
