@@ -686,6 +686,29 @@ def test_stopping_the_queue_leaves_no_simulation_behind(h):
     assert h.session.project.results[B].success  # never started: its result stands
 
 
+def test_a_test_whose_last_run_was_cancelled_is_not_counted_as_run(h):
+    """It has no result there. B ran once, and again until it was
+    cancelled: the second took the first's result."""
+    h.hold(A)
+    h.session.enqueue([B, D, A])
+    h.ended(B, D)
+    h.running(A)
+    h.hold(B)
+    (again,) = h.session.enqueue([B])
+    h.release(A)
+    h.running(B)
+    assert h.session.cancel(again) is True
+    h.ended(A, B)
+    assert h.session.wait_background(30)
+
+    assert classify(h.session.comparisons[B]) == NOT_RUN
+    written = json.loads((h.work / "status.json").read_text(encoding="utf-8"))
+    rows = [(t["model_id"], t["status"]) for t in written["tests"]]
+    assert (B, "cancelled") in rows
+    selection = written["selection"]
+    assert (selection["selected"], selection["of"]) == (2, 5)  # A and D
+
+
 def test_status_json_is_written_when_the_queue_drains_for_the_items_that_ran(h):
     status = h.work / "status.json"
     before = status.read_bytes()

@@ -25,7 +25,8 @@ this file says when they do.
   `dashboard.html` says "Not a full run. 1 of 14 tests was run from dstf
   author's queue.", and `status.json` records it (`selection`, with
   `queue: true`). Tests marked skip are counted apart: a queue that ran every
-  other test is a full run.
+  other test is a full run. A test whose last run was cancelled is not counted
+  as run.
 - `RunOutcome.report_pages_removed`, which `run_pipeline` returns, lists the
   tests whose report page was removed instead of counting them.
 
@@ -37,6 +38,9 @@ this file says when they do.
   removed by a `run` too, not only by a `compare`, and the line that says so
   no longer promises that `compare --report` writes it again.
   `compare --accept`, which scores nothing, now leaves that page in place.
+- A test's stale report page is removed also when its baseline was stored,
+  deleted or broken after the page was written; it was left behind, and after a
+  first baseline the dashboard still linked the page that said "no baseline".
 - After `--include-skipped` or `--only-skipped`, the line that says a marked
   test's stale report page was removed names the command that writes it again:
   `compare --report --include-skipped`.
