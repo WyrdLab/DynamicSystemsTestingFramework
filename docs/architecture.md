@@ -685,7 +685,7 @@ When a worker cannot start, or cannot be restarted, it leaves; when none is left
 
 A backend that only runs whole batches (the `.mos` `DymolaBackend`) is refused when the pool is built — hand it the persistent variant.
 
-**What happens around the run on disk** is `pipeline.ItemRun`, `run_pipeline` cut at one test: `begin(test)` keys the test and stamps it pending (`Backend.key_tests`) and wipes that test's stale state only; `end(test, test_key, run_result)` records the verdict and reads the one result back (`Backend.result_of_run`). `status.json` and the dashboard are a list run's snapshot and are not written per item; `pool.path.write_status(items)` writes them for the items given, when asked.
+**What happens around the run on disk** is `pipeline.ItemRun`, `run_pipeline` cut at one test: `begin(test)` keys the test and stamps it pending (`Backend.key_tests`) and wipes that test's stale state only; `end(test, test_key, run_result)` records the verdict and reads the one result back (`Backend.result_of_run`). `status.json` and the dashboard are a list run's snapshot and are not written per item; `pool.path.write_status(items, project_tests, skipped)` writes them for the items given, when asked, with a `selection` block (`queue: true`) when they and the tests a mark keeps out are fewer than the project's.
 
 ### Selecting a backend
 

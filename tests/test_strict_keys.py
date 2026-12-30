@@ -15,6 +15,7 @@ import json
 import shutil
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 from dstf.cli import main
@@ -1645,7 +1646,6 @@ class TestTheSchemaIsAsStrictAsTheParser:
         "path", _named("test_spec.json"), ids=lambda p: str(p.relative_to(REPO))
     )
     def test_every_shipped_spec_validates(self, schema, path):
-        jsonschema = pytest.importorskip("jsonschema")
         jsonschema.validate(json.loads(path.read_text(encoding="utf-8-sig")), schema)
 
     @pytest.mark.parametrize(
@@ -1654,7 +1654,6 @@ class TestTheSchemaIsAsStrictAsTheParser:
     def test_what_the_parser_refuses_on_a_leaf_the_schema_refuses(
         self, schema, leaf, sentence
     ):
-        jsonschema = pytest.importorskip("jsonschema")
         spec = {"tests": [{"model": "L.M", "metrics": leaf}]}
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(spec, schema)
@@ -1688,7 +1687,6 @@ class TestTheSchemaIsAsStrictAsTheParser:
     def test_what_the_parser_refuses_on_an_entry_the_schema_refuses(
         self, schema, entry
     ):
-        jsonschema = pytest.importorskip("jsonschema")
         with pytest.raises(ConfigError):
             _load(entry)
         with pytest.raises(jsonschema.ValidationError):
@@ -1697,7 +1695,6 @@ class TestTheSchemaIsAsStrictAsTheParser:
     def test_the_root_is_closed_to_the_parsers_keys(self, schema):
         from dstf.discovery import spec_shape
 
-        jsonschema = pytest.importorskip("jsonschema")
         assert schema["additionalProperties"] is False
         assert set(schema["properties"]) == set(spec_shape.ROOT) == {"$schema", "tests"}
         jsonschema.validate({"$schema": "./s.json", "tests": []}, schema)
@@ -1708,7 +1705,6 @@ class TestTheSchemaIsAsStrictAsTheParser:
         "quantity", [{"reduse": "max"}, {"reduce": "max", "over": "x"}]
     )
     def test_a_scalars_quantity_object_is_closed(self, schema, quantity):
-        jsonschema = pytest.importorskip("jsonschema")
         leaf = {"metric": "scalar", "variable": "x", "quantity": quantity}
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate({"tests": [{"model": "L.M", "metrics": leaf}]}, schema)
@@ -1721,7 +1717,6 @@ class TestTheSchemaIsAsStrictAsTheParser:
             jsonschema.validate({"tests": [{"model": "L.M", "metrics": leaf}]}, schema)
 
     def test_what_the_parser_takes_the_schema_takes(self, schema):
-        jsonschema = pytest.importorskip("jsonschema")
         entry = {
             "model": "L.M",
             "variables": ["x"],

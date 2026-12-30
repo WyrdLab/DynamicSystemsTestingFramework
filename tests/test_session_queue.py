@@ -711,6 +711,18 @@ def test_status_json_is_written_when_the_queue_drains_for_the_items_that_ran(h):
     ]
     page = (h.work / "dashboard.html").read_text(encoding="utf-8")
     assert A in page and D in page  # the page lists every test the Session scored
+    # and says it is not of a full run: the project has five tests
+    assert written["selection"] == {
+        "selected": 2,
+        "skipped": 0,
+        "of": 5,
+        "queue": True,
+        "merged": True,
+    }
+    assert (
+        "2 of 5 tests were run from dstf author&#39;s queue. The other 3 were "
+        "not run: their last results, where there are any, are scored."
+    ) in page
 
     # the next drain writes the next batch alone
     (h.examples / "D.hold").write_text("", encoding="utf-8")
@@ -723,6 +735,28 @@ def test_status_json_is_written_when_the_queue_drains_for_the_items_that_ran(h):
     assert [(t["model_id"], t["status"]) for t in written["tests"]] == [
         (D, "cancelled")
     ]
+
+
+def test_a_queue_that_ran_every_test_is_a_full_run(h):
+    """One test run twice before the queue drained is one test."""
+    h.hold(D)
+    h.session.enqueue([A, B, D])
+    h.ended(A)
+    h.running(D)
+    h.session.enqueue([A])
+    h.release(D)
+    h.ended(A, B, D)
+    assert h.session.wait_background(30)
+    status = json.loads((h.work / "status.json").read_text())
+    assert (status["selection"]["selected"], status["selection"]["of"]) == (3, 5)
+
+    every = [t.model_id for t in h.session.project.tests]
+    h.session.enqueue(every)
+    h.ended(*every)
+    assert h.session.wait_background(30)
+    assert json.loads((h.work / "status.json").read_text())["selection"] is None
+    page = (h.work / "dashboard.html").read_text(encoding="utf-8")
+    assert "Not a full run" not in page
 
 
 def test_a_run_asked_to_stop_reads_cancelling_until_it_ends(h):
@@ -857,7 +891,7 @@ def test_the_drain_writes_both_its_pages_in_the_project_s_theme(tmp_path):
         assert dark in page.read_text(encoding="utf-8")  # the final page
 
         page.unlink()
-        h.session._write_status([item])  # the pool's own: the live page
+        h.session._write_status([item], 5, 0)  # the pool's own: the live page
         assert dark in page.read_text(encoding="utf-8")
     finally:
         h.session.stop_queue()

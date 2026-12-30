@@ -171,10 +171,10 @@ def test_wipe_only_sim_dir_when_only_sim_dir_exists(tmp_path):
     assert not (tmp_path / "test_0001").exists()
 
 
-def test_wipe_returns_how_many_report_pages_it_removed(tmp_path):
-    """The count is of PAGES, what a reader misses: a report dir that held
-    only a sidecar (no `interactive.html`) is removed and counts for none,
-    and a test with no report dir counts for none."""
+def test_wipe_names_the_tests_whose_report_page_it_removed(tmp_path):
+    """The tests named are those whose PAGE went, what a reader misses: a
+    report dir that held only a sidecar (no `interactive.html`) is removed
+    and names none, and a test with no report dir is not named."""
     _seed_batch_manifest(
         tmp_path, {"test_0001": "Lib.A", "test_0002": "Lib.B", "test_0003": "Lib.C"}
     )
@@ -189,6 +189,6 @@ def test_wipe_returns_how_many_report_pages_it_removed(tmp_path):
         wipe_sim_dirs=False,
     )
 
-    assert removed == 1
+    assert removed == ["Lib.A"]
     assert not (tmp_path / "reports" / "ref_0042").exists()
     assert not (tmp_path / "reports" / "test_0002").exists()

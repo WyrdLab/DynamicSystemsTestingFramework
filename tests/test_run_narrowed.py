@@ -90,8 +90,8 @@ def test_a_run_narrowed_by_filter_says_how_many_of_the_project_s_tests_ran(
     assert "| Python/linux | 1/1 · 1 of 3 tests run |" in markdown
     assert (
         '"N of M tests run" = the run simulated N of the project\'s M tests '
-        "(--filter, --package, --rerun, --changed-since or --only-skipped): "
-        "not a full run."
+        "(--filter, --package, --rerun, --changed-since or --only-skipped, or "
+        "dstf author's queue): not a full run."
     ) in markdown
     assert [c["selection"] for c in cells] == [block]
 
@@ -178,8 +178,8 @@ def test_a_rerun_says_so_and_that_the_others_were_scored_on_their_last_results(
         "· 1 of 3 tests run |"
     ) in markdown
     assert (
-        " With --merge or --rerun the others were scored on their last results, "
-        "where there were any."
+        " With --merge or --rerun, and after dstf author's queue, the others were "
+        "scored on their last results, where there were any."
     ) in markdown
 
 
@@ -238,8 +238,8 @@ def test_a_merge_over_some_earlier_results_says_only_those_are_scored(proj, caps
     markdown, _ = _summary(capsys, f"merged={proj.work_dir}")
     assert "| Python/linux | 2/2 · 1 of 3 tests run |" in markdown
     assert (
-        " With --merge or --rerun the others were scored on their last results, "
-        "where there were any."
+        " With --merge or --rerun, and after dstf author's queue, the others were "
+        "scored on their last results, where there were any."
     ) in markdown
 
 
@@ -437,3 +437,24 @@ def test_a_rerun_with_nothing_to_rerun_says_what_this_invocation_ran(proj, capsy
         "skipped": 0,
         "of": 3,
     }
+
+
+def test_a_rerun_in_a_package_with_nothing_to_rerun_names_the_package(proj, capsys):
+    """`--package` beside a `--rerun` that finds nothing: the notice says
+    where it looked, not only that nothing was run."""
+    _run(proj, capsys)
+    out = _run(proj, capsys, "--package", SIMPLE_RAMP, "--rerun")
+    assert _read(proj, "verdicts.json")["selection"] == {
+        "package": SIMPLE_RAMP,
+        "rerun": "failed",
+        "merged": True,
+        "selected": 0,
+        "skipped": 0,
+        "of": 3,
+    }
+    assert "(0 of 3 tests run; not a full run)\n" in out
+    assert _notice(proj) == (
+        f"Not a full run. None of the 3 tests was run: there is none in "
+        f"--package {SIMPLE_RAMP} that the last run left in failed (--rerun). "
+        "Their last results, where there are any, are scored."
+    )

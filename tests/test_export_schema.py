@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 
@@ -160,30 +161,6 @@ def _identity_rule() -> dict:
     return clauses[0]
 
 
-def _satisfies(payload: dict, rule: dict) -> bool:
-    """Evaluate the emitted identity rule against a leaf payload.
-
-    A miniature validator covering exactly the constructs the rule uses
-    (``required`` plus ``properties`` with ``enum`` / ``type`` /
-    ``minLength``); ``jsonschema`` isn't a dependency of this project.
-    """
-    for alternative in rule["anyOf"]:
-        if any(key not in payload for key in alternative.get("required", [])):
-            continue
-        ok = True
-        for name, constraint in (alternative.get("properties") or {}).items():
-            value = payload.get(name)
-            if "enum" in constraint and value not in constraint["enum"]:
-                ok = False
-            if constraint.get("type") == "string" and not isinstance(value, str):
-                ok = False
-            if isinstance(value, str) and len(value) < constraint.get("minLength", 0):
-                ok = False
-        if ok:
-            return True
-    return False
-
-
 @pytest.mark.parametrize(
     "payload,valid",
     [
@@ -206,7 +183,8 @@ def test_leaf_identity_rule_matches_the_parser(payload, valid):
     from dstf.reporting.schema_export import build_schema
 
     assert build_schema()["$defs"]["leaf"]["required"] == ["metric"]
-    assert _satisfies(payload, _identity_rule()) is valid
+    rule = jsonschema.Draft202012Validator(_identity_rule())
+    assert rule.is_valid(payload) is valid
 
     try:
         parse_metric_tree(dict(payload))
@@ -274,10 +252,6 @@ class TestSchemaModeRefs:
         assert "min_value" in defs["mode_range"]["properties"]
 
     def test_valid_tube_leaf_validates_and_an_unknown_key_does_not(self):
-        # jsonschema is NOT a project dependency (checked 2026-07-06: absent
-        # from the dev env) — skip the validation half there; run it via
-        # `uv run --with jsonschema pytest -k schema` or any env that has it.
-        jsonschema = pytest.importorskip("jsonschema")
         from dstf.reporting.schema_export import build_schema
 
         schema = build_schema()

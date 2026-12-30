@@ -8,6 +8,43 @@ this file says when they do.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**: a `timeout` of 0 or less in `test_spec.json` (in `simulation`
+  or a `backends` block) is refused, as `--timeout 0` is. It was accepted and
+  stopped every run of the test at once.
+- **Breaking**: an empty `"backends": {}` in a `test_spec.json` entry is
+  refused: name a backend, or leave the key out. It was accepted and did
+  nothing.
+- `dstf summary`'s key line reads "Passed / scored." instead of "Passed /
+  run.": a cell may be a compare's.
+- `dstf summary` counts a marked test that ran and did not pass apart from the
+  others of its status: `2/3 (1 FAIL marked skip)`, where it read
+  `2/3 (1 FAIL)`.
+- After `dstf author`'s queue ran fewer than the project's tests,
+  `dashboard.html` says "Not a full run. 1 of 14 tests was run from dstf
+  author's queue.", and `status.json` records it (`selection`, with
+  `queue: true`). Tests marked skip are counted apart: a queue that ran every
+  other test is a full run.
+- `RunOutcome.report_pages_removed`, which `run_pipeline` returns, lists the
+  tests whose report page was removed instead of counting them.
+
+### Fixed
+
+- A `SKIPPED` test shows `—` under Criteria and Warnings, on the dashboard and
+  in `dstf author`, where it showed `0/0` and `0`.
+- The report page an earlier `--report` left of a test now marked skip is
+  removed by a `run` too, not only by a `compare`, and the line that says so
+  no longer promises that `compare --report` writes it again.
+  `compare --accept`, which scores nothing, now leaves that page in place.
+- After `--include-skipped` or `--only-skipped`, the line that says a marked
+  test's stale report page was removed names the command that writes it again:
+  `compare --report --include-skipped`.
+- Under `--report`, a run whose tests are all marked skip, or a `--rerun` with
+  nothing to rerun, names and opens the dashboard once, not twice.
+- After `run --merge -i` whose chosen tests are all marked skip, `status.json`
+  no longer keeps the last run's verdicts.
+
 ## [1.8.1] - 2026-12-30
 
 ### Fixed

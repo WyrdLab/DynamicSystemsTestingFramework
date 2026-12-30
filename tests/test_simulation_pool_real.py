@@ -523,7 +523,7 @@ def test_openmodelica_a_run_completes(tmp_path, no_tool_left):
             fast.message,
             fast2.message,
         )
-        pool.path.write_status([fast, fast2])
+        pool.path.write_status([fast, fast2], len(tests), 0)
     finally:
         pool.close()
 

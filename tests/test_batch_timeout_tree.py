@@ -474,8 +474,9 @@ class TestWhatTheStopReaches:
 def _step_the_clock(monkeypatch, seconds: float) -> Callable[[], None]:
     """What steps the wall clock by *seconds*, as a WSL pause or an NTP
     correction does: psutil reads the boot time — the wall clock's view of
-    the boot — afresh on every ``create_time()``, so the step is made where
-    psutil reads it. The clock itself is not touched."""
+    the boot — afresh for every new ``Process`` since 7.1 (an earlier psutil
+    keeps its first reading, so nothing steps there), so the step is made
+    where psutil reads it. The clock itself is not touched."""
     import psutil._pslinux as pslinux
 
     real_boot_time = pslinux.boot_time

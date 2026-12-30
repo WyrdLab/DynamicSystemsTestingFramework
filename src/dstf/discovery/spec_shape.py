@@ -102,7 +102,7 @@ SIMULATION: dict[str, Setting] = {
         "do not read it.",
     ),
     "timeout": Setting(
-        {"type": "integer"},
+        {"type": "integer", "minimum": 1},
         None,
         "The seconds this test may run before it is stopped and fails. "
         "Without this key the run's --timeout applies. A backends block's "
@@ -301,7 +301,7 @@ BACKEND: dict[str, Setting] = {
         "the entry's skip. No value clears a mark: leave the key out.",
     ),
     "timeout": Setting(
-        {"type": "integer"},
+        {"type": "integer", "minimum": 1},
         None,
         "The seconds this test may run on this backend (or this backend and "
         "operating system) before it is stopped and fails. It wins over "
@@ -416,8 +416,8 @@ ENTRY: dict[str, Setting] = {
         "mark: leave the key out.",
     ),
     "backends": Setting(
-        {"type": "object"},
-        {},
+        {"type": "object", "minProperties": 1},
+        None,
         "What holds for this test on one backend: "
         '{"OpenModelica": {"skip": "...", "timeout": 600}}. A key is a '
         "backend's name as the reference folders spell it (Dymola, not a "

@@ -324,8 +324,10 @@ class TestFmpyBackendFixes:
         test.backend_marks = {"FMPy": {"timeout": 1}}
         rr = backend.run_single_test(test, "test_0001", 1, 1)
         assert rr.timed_out is True
-        assert (rr.error_message or "").startswith(
-            "FMPy simulation exceeded 1.0s timeout"
+        assert rr.error_message == (
+            "FMPy simulation exceeded 1.0s timeout; the worker thread continues "
+            "until the FMU returns and can't be force-killed in-process (the limit "
+            "is backends.FMPy.timeout in test_spec.json: raise it there)"
         )
 
     def test_save_oserror_fails_single_test_not_run(self, tmp_path, monkeypatch):

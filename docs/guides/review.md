@@ -451,7 +451,7 @@ not runs), and each file is one cell, its backend and OS the ones the file
 names. A label may repeat: a change run on Windows and on Linux has its work
 dirs in two places, and `branch=out/linux branch=winout` makes one column.
 
-- **A cell** is the tests that passed over the tests run (`2/3`), then in
+- **A cell** is the tests that passed over the tests scored (`2/3`), then in
   one parenthesis the other status words' counts (`1 SIM_FAIL`) and, with
   `--base` and a test not passing there, `N also fail on main`: how many of
   the tests not passing there also fail on the base. A test counts when the base,
@@ -460,10 +460,10 @@ dirs in two places, and `branch=out/linux branch=winout` makes one column.
   it (NOT RUN) did not fail it. A label with no run of a backend/os reads
   `–`. NOT RUN is counted in the total and is not a pass. A run of fewer
   than the project's tests (by `--filter`, `--package`, `--rerun` or
-  `--changed-since`) ends its cell with ` · N of M tests run`: it simulated
-  N of the project's M tests, and is not a full run. Its total counts the
-  tests it scored: with `--merge` or `--rerun` that is also each test it
-  did not run that had a last result in the work directory, scored on that
+  `--changed-since`, or from `dstf author`'s queue) ends its cell with
+  ` · N of M tests run`: it simulated N of the project's M tests, and is not
+  a full run. Its total counts the tests it scored: with `--merge` or
+  `--rerun`, and after the queue, that is also each test it did not run that had a last result in the work directory, scored on that
   result. A `compare` whose `--filter` or `--package` leave fewer than the
   project's tests ends its cell with ` · N of M tests scored`: it scored N
   of them and simulated none. One key line under the matrix says this
@@ -496,7 +496,9 @@ dirs in two places, and `branch=out/linux branch=winout` makes one column.
   says so, nothing is counted and the list is open.
 - **A test marked skip fails no run.** A SKIPPED test, and a marked test run
   anyway that does not pass, is never among those not passing or new
-  failures: the cell counts `1 SKIPPED` beside the other status words, its
+  failures. The cell counts a SKIPPED test as `1 SKIPPED`, and says of a
+  marked test that ran and did not pass that it is marked: `1/4 (2 FAIL,
+  1 FAIL marked skip)` is three failures, one of them a marked test's. Its
   summary line counts `1 marked skip`, and a table of their own under
   `Marked skip, failing no run:` lists each with its status, the base's
   with `--base`, its mark (`Python: <reason>`) and what failed, read as for
@@ -510,7 +512,7 @@ A short example:
 | --- | --- | --- |
 | Python/linux | 2/3 (1 SIM_FAIL) | 1/3 (1 FAIL, 1 SIM_FAIL; 1 also fails on main) |
 
-Passed / run. "also fails on main" = the test fails on main too (or ends there the same way).
+Passed / scored. "also fails on main" = the test fails on main too (or ends there the same way).
 ```
 
 The command is refused, with one sentence and exit code 2, when an argument

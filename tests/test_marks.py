@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 from dstf.cli import main
@@ -98,17 +99,28 @@ def test_an_empty_reason_is_refused_on_the_entry():
         (
             {"Python": {"timeout": "60"}},
             "backends.Python.timeout",
-            'must be a whole number, got "60"',
+            'must be a whole number of 1 or more, got "60"',
         ),
         (
             {"Python": {"timeout": 1.5}},
             "backends.Python.timeout",
-            "must be a whole number, got 1.5",
+            "must be a whole number of 1 or more, got 1.5",
         ),
         (
             {"Python": {"timeout": None}},
             "backends.Python.timeout",
-            "must be a whole number, got null",
+            "must be a whole number of 1 or more, got null",
+        ),
+        # A limit of 0 would stop every run at once.
+        (
+            {"Python": {"timeout": 0}},
+            "backends.Python.timeout",
+            "must be a whole number of 1 or more, got 0",
+        ),
+        (
+            {"Python": {"timeout": -5.0}},
+            "backends.Python.timeout",
+            "must be a whole number of 1 or more, got -5.0",
         ),
         ({"Python": "slow"}, "backends.Python", 'must be an object, got "slow"'),
         (
@@ -122,6 +134,7 @@ def test_an_empty_reason_is_refused_on_the_entry():
             "backends.Python",
             "says nothing: a block names skip or timeout",
         ),
+        ({}, "backends", "says nothing: name a backend, or leave the key out"),
     ],
 )
 def test_a_backend_block_holds_a_reason_and_a_whole_number_of_seconds(
@@ -165,17 +178,20 @@ REFUSED = [
     {"backends": {"Python": {"skp": "slow"}}},
     {"backends": {"Python": {"skip": False}}},
     {"backends": {"Python": {"timeout": 1.5}}},
+    {"backends": {"Python": {"timeout": 0}}},
+    {"simulation": {"timeout": 0.0}},
+    {"backends": {}},
     {"backends": {"Python": {}}},
 ]
 
 
 def test_the_published_schema_takes_what_the_parser_takes():
-    jsonschema = pytest.importorskip("jsonschema")
     from dstf.reporting.schema_export import build_schema
 
     validator = jsonschema.Draft202012Validator(build_schema())
     taken = _entry(
         skip="slow",
+        simulation={"timeout": 60.0},
         backends={
             "OpenModelica": {"skip": "slow", "timeout": 600},
             "Python/macos": {"timeout": 7},

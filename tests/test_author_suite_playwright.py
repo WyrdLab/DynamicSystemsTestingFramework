@@ -99,8 +99,7 @@ def _start(
         try:
             serving = _serving(url, port, proc, log)
         except BaseException:
-            proc.kill()
-            proc.wait()
+            _kill(proc, _children(proc))
             raise
         if serving:
             return proc, url
@@ -134,7 +133,6 @@ def _serving(url: str, port: int, proc: subprocess.Popen, log: Path) -> bool:
             except (urllib.error.URLError, OSError):
                 pass
         time.sleep(0.2)
-    _stop(proc)
     pytest.fail(f"no 200 from {url} within {READY_TIMEOUT}s\n{log.read_text()}")
 
 
@@ -161,14 +159,43 @@ def _listens(proc: subprocess.Popen, port: int) -> bool:
 
 
 def _stop(proc: subprocess.Popen) -> None:
-    """End a server this test started: asked to stop, then killed if it has
-    not exited within half a minute."""
+    """End a server this test started, and any process under it that
+    outlives it. Asked to stop, it exits: one still there after half a
+    minute is killed, and fails the test."""
+    children = _children(proc)
     proc.terminate()
     try:
         proc.wait(30)
     except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
+        pytest.fail("dstf author did not stop within 30 s of being asked to")
+    finally:
+        _kill(proc, children)
+
+
+def _children(proc: subprocess.Popen) -> list[psutil.Process]:
+    """The processes under ``proc``, read while it runs: once it is gone
+    nothing links them to it, and its PID may be another process's. On
+    Windows the server is one of them (see `_listens`)."""
+    if proc.poll() is not None:
+        return []
+    try:
+        return psutil.Process(proc.pid).children(recursive=True)
+    except psutil.Error:
+        return []
+
+
+def _kill(proc: subprocess.Popen, children: list[psutil.Process]) -> None:
+    """Kill ``proc`` and those of ``children`` still running; one that has
+    ended is passed over, its PID's next holder too (psutil compares the
+    start)."""
+    proc.kill()
+    proc.wait()
+    for child in children:
+        try:
+            child.kill()
+        except psutil.Error:
+            pass
+    psutil.wait_procs(children, timeout=10)
 
 
 #: A test's row in the Suite table (a group row is a full-width row, not

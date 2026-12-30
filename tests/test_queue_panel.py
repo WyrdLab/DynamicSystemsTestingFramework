@@ -371,6 +371,23 @@ async def test_a_finished_row_s_offers_follow_an_edit_that_keeps_its_verdict(she
         )
 
 
+async def test_a_finished_row_s_badge_follows_an_edit_that_keeps_its_offers(shell):
+    """An unsaved edit changed again: the row offers what it did, for one
+    unsaved edit still, and only its verdict moved."""
+    async with user_simulation(root=shell.index) as user:
+        await _open(user)
+        _end(shell, _hold(shell, A, ItemState.RUNNING), ItemState.FINISHED)
+        offered = "Queue 1 (with 1 unsaved edit, as they stand when each starts)"
+        # nrmse 0.153: over the first and the last tolerance, under the other
+        for tolerance, verdict in ((0.02, "FAIL"), (0.5, "PASS"), (0.03, "FAIL")):
+            edit = PatchOp(A, "add", "/metrics/children/0/tolerance", tolerance)
+            shell.session.stage([edit])
+            shell.tick()
+
+            assert _one(user, f"queue-status:{A}").text == verdict
+            assert _one(user, f"queue-enqueue:{A}:tip").text == offered
+
+
 async def test_a_waiting_row_that_starts_is_drawn_running(shell):
     """The item is the same and a running row offers no Suite action, as a
     waiting one does not: only the row itself moved — its badge, and

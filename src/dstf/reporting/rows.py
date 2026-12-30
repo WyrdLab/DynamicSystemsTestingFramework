@@ -336,6 +336,8 @@ def summary_fields(
     *warnings* defaults to the comparison's own; *stats* is the result's
     statistics, whose ``timing`` block holds the phase walls; *diagnostics*
     the result's recorded diagnostics, whose ``CPUtime`` is its CPU time.
+
+    A SKIPPED test was not scored: it has no count of criteria or warnings.
     """
     status, status_class = classify_with_class(comp)
     variables = comp.variables
@@ -360,9 +362,11 @@ def summary_fields(
         # a NaN as null: the sidecar's reader says nan again by this count.
         "n_nan": nan_nrmse_count(variables),
         "n_unscored": n_unscored,
-        "n_vars": len(variables),
-        "n_vars_passed": sum(1 for v in variables if v.passed),
-        "n_warnings": len(warns) if warns else 0,
+        "n_vars": None if comp.skipped else len(variables),
+        "n_vars_passed": (
+            None if comp.skipped else sum(1 for v in variables if v.passed)
+        ),
+        "n_warnings": None if comp.skipped else len(warns or ()),
         "translation_wall": timing.get("translation_wall"),
         "sim_wall": timing.get("sim_wall"),
         "sim_cpu": cpu_time(diagnostics),

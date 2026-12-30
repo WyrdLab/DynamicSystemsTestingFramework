@@ -15,6 +15,7 @@ from ..discovery.marks import marks_of, split_marked
 from ..discovery.spec_shape import SIMULATION
 from ..discovery.test_registry import discover_tests
 from ..pipeline import (
+    remove_report_dirs,
     run_pipeline,
     wipe_stale_state_for_scope,
     write_id_mapping,
@@ -138,17 +139,42 @@ def _browser(args: argparse.Namespace) -> bool:
     return not getattr(args, "no_browser", False)
 
 
-def _say_removed_pages(n: int) -> None:
-    """One line for the per-test report pages a run or compare removed and
-    is not writing again. The removal is intended — a stale page must not
-    survive the run that outdated it — but silent, it read as lost work.
-    `compare --report` is what writes them again from every caller."""
+def _say_removed_pages(removed: list[str], marks: Collection[str]) -> None:
+    """One line for the per-test report pages a run or compare removed
+    (``removed``: their tests) and is not writing again. The removal is
+    intended — a stale page must not survive the run that outdated it — but
+    silent, it read as lost work. `compare --report` is what writes them
+    again from every caller — with --include-skipped for a test marked skip
+    here (``marks``) that was run or scored anyway, said on a line of its
+    own."""
+    marked = sum(m in marks for m in removed)
+    for n, whose, flag in (
+        (len(removed) - marked, "", ""),
+        (
+            marked,
+            " of a test marked skip," if marked == 1 else " of tests marked skip,",
+            " --include-skipped",
+        ),
+    ):
+        if n:
+            pages, them = ("page", "it") if n == 1 else ("pages", "them")
+            print(
+                f"Removed {n} per-test report {pages}{whose} written by an earlier "
+                f"--report (now stale); `compare --report{flag}` writes {them} again."
+            )
+
+
+def _remove_skipped_pages(comparisons, config, store) -> None:
+    """Remove the report pages an earlier ``--report`` left of the tests
+    this command reads SKIPPED, and say how many: nothing links them any
+    more, and no ``--report`` writes a SKIPPED test's page, so they are
+    not among those :func:`_say_removed_pages` says come back."""
+    skipped = [c.model_id for c in comparisons if c.skipped]
+    stems = {m: stem for m in skipped if (stem := store.index.stem(m))}
+    n = len(remove_report_dirs(config.work_dir, skipped, stems))
     if n:
-        pages, them = ("page", "it") if n == 1 else ("pages", "them")
-        print(
-            f"Removed {n} per-test report {pages} written by an earlier --report "
-            f"(now stale); `compare --report` writes {them} again."
-        )
+        pages, tests = ("page", "a test") if n == 1 else ("pages", "tests")
+        print(f"Removed {n} per-test report {pages} of {tests} marked skip.")
 
 
 def _default_stop_time_notes(tests: list, config) -> list[str]:
@@ -572,6 +598,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             # exit code stays 0 regardless of them: "nothing to rerun" is
             # this invocation's whole outcome.
             scope_tests = [t for t in all_tests if t.model_id in prior_results]
+            _remove_skipped_pages(prior_comps, config, store)
             _show_last_results(
                 prior_comps, prior_results, scope_tests, store, config, args, selection
             )
@@ -660,7 +687,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         # Only the scoring route below writes pages (--report is refused
         # beside --accept and -i: `cli.parser.UNREAD`).
         if not args.report:
-            _say_removed_pages(outcome.report_pages_removed)
+            _say_removed_pages(outcome.report_pages_removed, marks)
 
         if args.accept:
             # Accept ONLY the tests simulated in THIS run (`tests`), never the
@@ -690,6 +717,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 marks=marks,
                 include_skipped=include,
             )
+            _remove_skipped_pages(comparisons, config, store)
             render_final(
                 config.work_dir,
                 rerun_flags=build_rerun_flags(config),
@@ -720,6 +748,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 marks=marks,
                 include_skipped=include,
             )
+            _remove_skipped_pages(comparisons, config, store)
 
             # Always refresh the unified dashboard before any --report work.
             # Without --report the per-test sidecars don't exist: each row's
@@ -782,6 +811,7 @@ def _run_none(args, config, store, backend, all_tests, marked, marks) -> int:
     nothing and names them, and `-i` leaves no verdicts.json, with or
     without --merge, as their runs of tests that ran do. Exit 0: a marked
     test never fails a run."""
+    from ..backends.progress import stamp_verdicts
     from ..comparison.comparator import compare_all
     from ..reporting.dashboard_render import build_rerun_flags, render_final
     from ..reporting.report_suite import open_in_browser
@@ -831,11 +861,14 @@ def _run_none(args, config, store, backend, all_tests, marked, marks) -> int:
         dataset_kind=dataset_kind_for(backend),
         marks=marks,
     )
+    _remove_skipped_pages(comparisons, config, store)
     if args.interactive is not None:
         # `-i` writes no verdicts.json, so the last run's goes also under
-        # --merge (as a run's start removes it): its rows would read PASS
-        # tests this page reads SKIPPED.
+        # --merge (as a run's start removes it), and the verdicts
+        # status.json holds: they would read PASS tests this page reads
+        # SKIPPED.
         remove_verdicts(config.work_dir)
+        stamp_verdicts(config.work_dir, {t.model_id: None for t in all_tests})
         render_final(
             config.work_dir,
             rerun_flags=build_rerun_flags(config),
@@ -877,7 +910,9 @@ def _show_last_results(
         results=results,
         selection=selection,
     )
-    open_in_browser(config.work_dir / "dashboard.html", launch=_browser(args))
+    if not args.report:
+        # --report names and opens the page itself, once it links the pages.
+        open_in_browser(config.work_dir / "dashboard.html", launch=_browser(args))
     _show_reports(
         comparisons,
         results,
@@ -954,21 +989,22 @@ def cmd_compare(args: argparse.Namespace) -> int:
     # Pre-compute ref_id_map so the wipe + downstream report rendering can
     # find each test's `ref_<code>/` report dir. Compare reads prior sim
     # outputs from disk, so the sim work dirs must NOT be wiped here —
-    # only the (now-stale) per-test report sidecars + HTML.
-    for test in tests:
+    # only the (now-stale) per-test report sidecars + HTML. A marked
+    # test's go once it is scored SKIPPED (`_remove_skipped_pages`).
+    for test in scored:
         stem = store.index.stem(test.model_id)
         if stem:
             backend.ref_id_map[test.model_id] = stem
     config.work_dir.mkdir(parents=True, exist_ok=True)
     pages_removed = wipe_stale_state_for_scope(
         config,
-        tests,
+        scored,
         backend.ref_id_map,
         wipe_sim_dirs=False,
     )
     # --report is refused beside --accept (`cli.parser.UNREAD`).
     if not args.report:
-        _say_removed_pages(pages_removed)
+        _say_removed_pages(pages_removed, marks)
     # The verdicts status.json holds for these tests are of an earlier
     # compare: cleared here, and stamped again below by a route that scores
     # (an --accept scores nothing, and leaves none standing).
@@ -1006,6 +1042,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         marks=marks,
         include_skipped=include,
     )
+    _remove_skipped_pages(comparisons, config, store)
 
     # Always refresh the unified dashboard, even without --report. Without
     # per-test sidecars (no --report run yet), each row's verdict, Worst

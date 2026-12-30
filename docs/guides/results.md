@@ -76,8 +76,9 @@ verdicts:
   It reads `nan` when one of them scored a number that is not finite (NaN or
   inf, from a sample of the run or baseline that is not finite), and sorts above every number then. With no
   `nrmse` criterion scored, it reads `n/a (N unscored)` when N of the test's
-  criteria, of any metric, were not scored, and `—` when no criterion went unscored;
-  **Resolution** says whether the test's simulation settings came
+  criteria, of any metric, were not scored, and `—` when no criterion went unscored.
+  A `SKIPPED` test was not scored: Criteria, Worst NRMSE and **Warnings** all
+  read `—`. **Resolution** says whether the test's simulation settings came
   from the model's annotation, from `test_spec.json`, or both (hover for which
   field came from where).
 - A row reads `SIMULATED` when its simulation ran and nothing scored it — after
@@ -137,8 +138,9 @@ Two files in the work directory are written for programs:
   (`files`), how many of the tests could not be asked what they use
   (`could_not_be_asked`) and, where a changed file ran every test, why
   (`every_test`: `no class stores it`, or `its top package cannot be
-  named`). `selected` and `skipped` together below `of` is not a full run:
-  a run of every test its marks let run is a full one. A compare that scored
+  named`). A run of `dstf author`'s queue that ran fewer writes `queue: true`
+  and `merged: true`. `selected` and `skipped` together below `of` is not a
+  full run: a run of every test its marks let run is a full one. A compare that scored
   fewer than the project's tests (its own `--filter` or `--package`)
   writes the same block with `compare: true`: `selected` is then the tests
   it scored, and it simulated none.
