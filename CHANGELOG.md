@@ -8,6 +8,8 @@ this file says when they do.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-30
+
 ### Fixed
 
 - Results of OpenModelica 1.28 are read. For a model with enumerations it
@@ -851,6 +853,7 @@ command is `dstf`. The code is 1.0.0's.
 
 The first tagged version. It was not published to PyPI.
 
+[1.8.1]: https://github.com/WyrdLab/DynamicSystemsTestingFramework/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/WyrdLab/DynamicSystemsTestingFramework/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/WyrdLab/DynamicSystemsTestingFramework/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/WyrdLab/DynamicSystemsTestingFramework/compare/v1.5.0...v1.6.0
